@@ -29,7 +29,8 @@ export class OllamaExtractor implements Extractor {
     private readonly model: string = process.env.OLLAMA_MODEL ?? "qwen3.5:4b",
     private readonly baseUrl: string = process.env.OLLAMA_URL ?? "http://127.0.0.1:11434",
     private readonly fetchImpl: typeof fetch = fetch,
-    private readonly timeoutMs = 10 * 60_000, // CPU sin GPU: puede tardar minutos
+    // CPU sin GPU puede tardar muchos minutos; en un equipo potente se puede bajar.
+    private readonly timeoutMs = Number(process.env.OLLAMA_TIMEOUT_MIN ?? 20) * 60_000,
   ) {}
 
   async extract(pdf: Buffer): Promise<ExtractionResult> {
