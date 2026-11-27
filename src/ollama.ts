@@ -33,6 +33,10 @@ export class OllamaExtractor implements Extractor {
     private readonly timeoutMs = Number(process.env.OLLAMA_TIMEOUT_MIN ?? 20) * 60_000,
   ) {}
 
+  get info() {
+    return { provider: "ollama" as const, model: this.model, local: true };
+  }
+
   async extract(pdf: Buffer): Promise<ExtractionResult> {
     const text = await extractPdfText(pdf);
     if (!text.trim()) {

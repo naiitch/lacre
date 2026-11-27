@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import multipart from "@fastify/multipart";
+import fastifyStatic from "@fastify/static";
+import { join } from "node:path";
 import type { KeyStore } from "./keystore.js";
 import { sha256Hex, signDocument, verifyDocument } from "./signing.js";
 import type { Extractor } from "./extraction.js";
@@ -54,7 +56,17 @@ export function buildServer(
     throwFileSizeLimit: true,
   });
 
+  // Interfaz web (public/). Las rutas de la API tienen prioridad.
+  app.register(fastifyStatic, { root: join(import.meta.dirname, "..", "public") });
+
   app.get("/health", async () => ({ ok: true }));
+
+  /** Qué IA está configurada y clave activa; la interfaz lo muestra en la barra lateral. */
+  app.get("/status", async () => ({
+    ai: opts.extractor?.info ?? (opts.extractor ? { provider: "custom", model: "?", local: true } : null),
+    activeKid: keys.getActive().kid,
+    maxFileBytes: MAX_FILE_BYTES,
+  }));
 
   /** Claves públicas, para que cualquiera verifique sin depender de este servidor. */
   app.get("/keys", async () => ({ keys: keys.listPublic() }));

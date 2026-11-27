@@ -9,6 +9,17 @@ copy .env.example .env   # y edita la passphrase
 npm run dev
 ```
 
+Abre http://localhost:3000 para usar la interfaz.
+
+## Interfaz
+Estilo Aero (Vista / Frutiger Aero), heredado de archivo-aero: ventana de cristal, navegación lateral, gadgets de reloj, IA activa e historial.
+- **Firmar:** elegir PDF (la huella SHA-256 se calcula en el navegador) → análisis con IA → confirmar lectura → recibo descargable.
+- **Verificar:** PDF + recibo → íntegro / modificado / recibo alterado.
+- **Claves:** claves públicas con la activa marcada.
+- Todo lo que viene de la IA se pinta con `textContent`: un PDF no puede inyectar HTML.
+- Accesible: enlace para saltar al contenido, foco visible, modo opaco, `prefers-reduced-motion` y `prefers-reduced-transparency`.
+- Los iconos y el fondo de `public/assets/` vienen de archivo-aero y son de terceros: no uses el repositorio en público sin sustituirlos.
+
 ## API
 | Método | Ruta | Cuerpo (multipart) | Respuesta |
 |---|---|---|---|

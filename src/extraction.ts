@@ -46,6 +46,8 @@ export type ExtractionResult =
 
 export interface Extractor {
   extract(pdf: Buffer): Promise<ExtractionResult>;
+  /** Para mostrar en la interfaz qué IA se usa y si los datos salen del equipo. */
+  info?: { provider: "ollama" | "claude"; model: string; local: boolean };
 }
 
 export const SYSTEM = `Eres un analista de documentos legales y comerciales. Extraes datos de un PDF para que una persona los revise ANTES de firmar.
@@ -63,6 +65,10 @@ export class ClaudeExtractor implements Extractor {
     private readonly client: Anthropic = new Anthropic(),
     private readonly model: string = process.env.EXTRACTION_MODEL ?? "claude-opus-5-5",
   ) {}
+
+  get info() {
+    return { provider: "claude" as const, model: this.model, local: false };
+  }
 
   async extract(pdf: Buffer): Promise<ExtractionResult> {
     // Un reintento si la salida no valida; después, revisión manual.

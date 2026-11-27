@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sello · Firma de documentos</title>
+  <link rel="icon" href="assets/icons/vista_firewall_1.ico">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Saltar al contenido</a>
+
+  <div class="wallpaper" aria-hidden="true">
+    <div class="bubbles"></div>
+  </div>
+
+  <div class="desktop">
+    <!-- ============ Ventana principal ============ -->
+    <div class="window" role="application" aria-label="Sello">
+      <header class="titlebar">
+        <img class="titlebar-icon" src="assets/icons/vista_firewall_1.ico" alt="">
+        <h1 class="titlebar-title">Sello <span>· firma, verifica, confía</span></h1>
+        <div class="caption-buttons" aria-hidden="true">
+          <span class="cap cap-min"></span><span class="cap cap-max"></span><span class="cap cap-close"></span>
+        </div>
+      </header>
+
+      <div class="addressbar" aria-hidden="true">
+        <span class="nav-orb">‹</span><span class="nav-orb">›</span>
+        <div class="crumbs"><img src="assets/icons/vista_pc_1.ico" alt=""> Equipo ▸ Sello ▸ <b id="crumb">Firmar</b></div>
+      </div>
+
+      <div class="window-body">
+        <!-- Navegación (estilo archivo-aero) -->
+        <nav class="navpane" aria-label="Secciones">
+          <div class="nav-group">
+            <span class="nav-title">Documentos</span>
+            <button class="nav-item is-active" data-view="sign" aria-current="page">
+              <img src="assets/icons/notes.png" alt=""> Firmar
+            </button>
+            <button class="nav-item" data-view="verify">
+              <img src="assets/icons/vista_firewall_1.ico" alt=""> Verificar
+            </button>
+          </div>
+          <div class="nav-group">
+            <span class="nav-title">Sistema</span>
+            <button class="nav-item" data-view="keys">
+              <img src="assets/icons/wallet.png" alt=""> Claves
+            </button>
+            <button class="nav-item" data-view="about">
+              <img src="assets/icons/vista_info.ico" alt=""> Cómo funciona
+            </button>
+          </div>
+        </nav>
+
+        <main id="main" class="content" tabindex="-1">
+
+          <!-- ================= FIRMAR ================= -->
+          <section class="view" data-view="sign" aria-labelledby="sign-h">
+            <h2 id="sign-h" class="view-title">Firmar un documento</h2>
+
+            <ol class="steps" aria-label="Progreso">
+              <li class="step is-current" data-step="1"><span class="step-orb">1</span>Elegir PDF</li>
+              <li class="step" data-step="2"><span class="step-orb">2</span>Revisar</li>
+              <li class="step" data-step="3"><span class="step-orb">3</span>Recibo</li>
+            </ol>
+
+            <!-- Paso 1 -->
+            <div class="stage" data-stage="1">
+              <label class="dropzone" id="sign-drop">
+                <input type="file" accept="application/pdf,.pdf" id="sign-file" class="visually-hidden">
+                <img class="drop-icon" src="assets/icons/notes.png" alt="">
+                <span class="drop-main">Arrastra aquí un PDF</span>
+                <span class="drop-sub">o haz clic para elegirlo · máx. 10 MB</span>
+              </label>
+
+              <div class="filecard" id="sign-filecard" hidden>
+                <img src="assets/icons/notes.png" alt="">
+                <div class="filecard-text">
+                  <strong id="sign-filename"></strong>
+                  <span id="sign-filesize"></span>
+                  <code class="hash" id="sign-hash" title="Huella SHA-256 calculada en tu navegador"></code>
+                </div>
+                <button class="link-btn" id="sign-change">Cambiar</button>
+              </div>
+
+              <div class="actions" id="sign-actions" hidden>
+                <button class="aero-btn primary" id="btn-analyze">
+                  <img src="assets/icons/vista_search_globe.ico" alt=""> Analizar con IA
+                </button>
+                <button class="aero-btn" id="btn-sign-direct">Firmar sin analizar</button>
+              </div>
+            </div>
+
+            <!-- Paso 2 -->
+            <div class="stage" data-stage="2" hidden>
+              <div class="progress-panel" id="analyze-progress" hidden>
+                <div class="aero-progress" role="progressbar" aria-label="Analizando" aria-busy="true"><span></span></div>
+                <p class="progress-text"><strong id="progress-elapsed">0:00</strong> · <span id="progress-hint"></span></p>
+                <button class="link-btn" id="btn-skip-analysis">Saltar el análisis y firmar</button>
+              </div>
+
+              <div id="analysis" aria-live="polite"></div>
+
+              <div class="confirm-bar" id="confirm-bar" hidden>
+                <label class="check">
+                  <input type="checkbox" id="confirm-reviewed">
+                  <span>He leído el documento. El análisis es una ayuda; lo que se firma es el PDF.</span>
+                </label>
+                <button class="aero-btn primary" id="btn-sign" disabled>
+                  <img src="assets/icons/vista_firewall_1.ico" alt=""> Firmar documento
+                </button>
+              </div>
+            </div>
+
+            <!-- Paso 3 -->
+            <div class="stage" data-stage="3" hidden>
+              <div class="receipt" id="receipt"></div>
+              <div class="actions">
+                <button class="aero-btn primary" id="btn-download">Descargar recibo</button>
+                <button class="aero-btn" id="btn-copy">Copiar</button>
+                <button class="aero-btn" id="btn-restart">Firmar otro</button>
+              </div>
+              <p class="note">Guarda el recibo junto al PDF. Con los dos, cualquiera puede comprobar en <em>Verificar</em> que el documento no ha cambiado.</p>
+            </div>
+          </section>
+
+          <!-- ================= VERIFICAR ================= -->
+          <section class="view" data-view="verify" aria-labelledby="verify-h" hidden>
+            <h2 id="verify-h" class="view-title">Verificar un documento</h2>
+            <p class="lead">Sube el PDF y su recibo. Comprobamos la firma del recibo y que el PDF sea exactamente el firmado.</p>
+
+            <div class="two-drops">
+              <label class="dropzone small" id="verify-pdf-drop">
+                <input type="file" accept="application/pdf,.pdf" id="verify-pdf" class="visually-hidden">
+                <img class="drop-icon" src="assets/icons/notes.png" alt="">
+                <span class="drop-main" id="verify-pdf-label">PDF</span>
+                <span class="drop-sub">el documento</span>
+              </label>
+              <label class="dropzone small" id="verify-rec-drop">
+                <input type="file" accept="application/json,.json" id="verify-rec" class="visually-hidden">
+                <img class="drop-icon" src="assets/icons/vista_book_1.ico" alt="">
+                <span class="drop-main" id="verify-rec-label">Recibo</span>
+                <span class="drop-sub">archivo .json</span>
+              </label>
+            </div>
+            <div class="actions">
+              <button class="aero-btn primary" id="btn-verify" disabled>
+                <img src="assets/icons/vista_firewall_1.ico" alt=""> Verificar
+              </button>
+            </div>
+            <div id="verify-result" aria-live="polite"></div>
+          </section>
+
+          <!-- ================= CLAVES ================= -->
+          <section class="view" data-view="keys" aria-labelledby="keys-h" hidden>
+            <h2 id="keys-h" class="view-title">Claves públicas</h2>
+            <p class="lead">Estas claves verifican las firmas. Nunca se borran: así los recibos antiguos siguen siendo comprobables tras rotar la clave.</p>
+            <div id="keys-list"></div>
+          </section>
+
+          <!-- ================= ACERCA ================= -->
+          <section class="view" data-view="about" aria-labelledby="about-h" hidden>
+            <h2 id="about-h" class="view-title">Cómo funciona</h2>
+            <div class="about-grid">
+              <article class="tile"><img src="assets/icons/vista_search_globe.ico" alt=""><h3>1 · Analiza</h3><p>Una IA lee el documento y señala partes, importes, fechas y cláusulas de riesgo. Cada dato lleva su cita, comprobada contra el texto real.</p></article>
+              <article class="tile"><img src="assets/icons/vista_firewall_1.ico" alt=""><h3>2 · Firma</h3><p>Se calcula la huella SHA-256 de los bytes exactos del PDF y se firma con Ed25519 junto al nombre, el tamaño y la fecha.</p></article>
+              <article class="tile"><img src="assets/icons/vista_book_1.ico" alt=""><h3>3 · Verifica</h3><p>Con el PDF y el recibo, cualquiera comprueba que nada ha cambiado. Basta con cambiar un byte para que falle.</p></article>
+              <article class="tile"><img src="assets/icons/vista_warning.ico" alt=""><h3>Límites</h3><p>Es firma electrónica simple/avanzada, no cualificada (eIDAS). El análisis de la IA orienta, pero no sustituye leer el documento.</p></article>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <footer class="statusbar">
+        <span id="status-key">Clave activa: …</span>
+        <span id="status-ai">IA: …</span>
+      </footer>
+    </div>
+
+    <!-- ============ Barra lateral (gadgets) ============ -->
+    <aside class="sidebar" aria-label="Gadgets">
+      <div class="gadget clock-gadget" aria-hidden="true">
+        <div class="clock-face">
+          <span class="hand hour" id="hand-h"></span>
+          <span class="hand minute" id="hand-m"></span>
+          <span class="hand second" id="hand-s"></span>
+          <span class="clock-pin"></span>
+        </div>
+      </div>
+
+      <div class="gadget">
+        <h2 class="gadget-title">Inteligencia artificial</h2>
+        <div id="ai-gadget" class="ai-gadget">Comprobando…</div>
+      </div>
+
+      <div class="gadget">
+        <h2 class="gadget-title">Firmados en este equipo</h2>
+        <ul id="history" class="history"><li class="muted">Aún nada</li></ul>
+      </div>
+
+      <div class="gadget settings-gadget">
+        <label class="check small"><input type="checkbox" id="opt-opaque"> <span>Modo opaco</span></label>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
