@@ -3,6 +3,7 @@ import multipart from "@fastify/multipart";
 import type { KeyStore } from "./keystore.js";
 import { sha256Hex, signDocument, verifyDocument } from "./signing.js";
 import type { Extractor } from "./extraction.js";
+import { analyzeDocument } from "./analysis.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const PDF_MAGIC = Buffer.from("%PDF-");
@@ -72,7 +73,7 @@ export function buildServer(
     const { file } = await readUpload(req);
     if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
     assertPdf(file.data);
-    const result = await opts.extractor.extract(file.data);
+    const result = await analyzeDocument(opts.extractor, file.data);
     // 422 = el análisis no es fiable y requiere revisión manual; el documento puede firmarse igualmente.
     return reply.code(result.status === "ok" ? 200 : 422).send({ ...result, documentHash: sha256Hex(file.data) });
   });
