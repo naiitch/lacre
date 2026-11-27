@@ -1,0 +1,94 @@
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import multipart from "@fastify/multipart";
+import type { KeyStore } from "./keystore.js";
+import { sha256Hex, signDocument, verifyDocument } from "./signing.js";
+import type { Extractor } from "./extraction.js";
+
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const PDF_MAGIC = Buffer.from("%PDF-");
+
+interface UploadParts {
+  file?: { data: Buffer; name: string };
+  fields: Record<string, string>;
+}
+
+/** Lee un multipart con un único archivo y campos de texto, con límites estrictos. */
+async function readUpload(req: FastifyRequest): Promise<UploadParts> {
+  const out: UploadParts = { fields: {} };
+  for await (const part of req.parts()) {
+    if (part.type === "file") {
+      if (out.file) throw httpError(400, "Solo se admite un archivo");
+      const data = await part.toBuffer(); // lanza si supera fileSize
+      out.file = { data, name: sanitizeName(part.filename) };
+    } else {
+      out.fields[part.fieldname] = String(part.value);
+    }
+  }
+  return out;
+}
+
+function sanitizeName(name: string): string {
+  return (name || "documento.pdf").replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(0, 200);
+}
+
+function httpError(statusCode: number, message: string) {
+  return Object.assign(new Error(message), { statusCode });
+}
+
+function assertPdf(data: Buffer) {
+  // Validamos el tipo real por los bytes, no por la extensión ni el Content-Type.
+  if (data.length < PDF_MAGIC.length || !data.subarray(0, PDF_MAGIC.length).equals(PDF_MAGIC)) {
+    throw httpError(415, "El archivo no es un PDF");
+  }
+}
+
+export function buildServer(
+  keys: KeyStore,
+  opts: { logger?: boolean; extractor?: Extractor } = {},
+): FastifyInstance {
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: MAX_FILE_BYTES + 64 * 1024 });
+
+  app.register(multipart, {
+    limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 5, fieldSize: 16 * 1024 },
+    throwFileSizeLimit: true,
+  });
+
+  app.get("/health", async () => ({ ok: true }));
+
+  /** Claves públicas, para que cualquiera verifique sin depender de este servidor. */
+  app.get("/keys", async () => ({ keys: keys.listPublic() }));
+
+  app.post("/sign", async (req, reply) => {
+    const { file } = await readUpload(req);
+    if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
+    assertPdf(file.data);
+    const receipt = signDocument(keys, file.data, file.name);
+    return reply.code(201).send(receipt);
+  });
+
+  /** Análisis con IA previo a firmar. No firma nada: solo ayuda a revisar. */
+  app.post("/analyze", async (req, reply) => {
+    if (!opts.extractor) throw httpError(503, "Extracción con IA no configurada (falta credencial de Anthropic)");
+    const { file } = await readUpload(req);
+    if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
+    assertPdf(file.data);
+    const result = await opts.extractor.extract(file.data);
+    // 422 = el análisis no es fiable y requiere revisión manual; el documento puede firmarse igualmente.
+    return reply.code(result.status === "ok" ? 200 : 422).send({ ...result, documentHash: sha256Hex(file.data) });
+  });
+
+  app.post("/verify", async (req) => {
+    const { file, fields } = await readUpload(req);
+    if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
+    if (!fields.receipt) throw httpError(400, "Falta el recibo (campo 'receipt')");
+    let receipt: unknown;
+    try {
+      receipt = JSON.parse(fields.receipt);
+    } catch {
+      throw httpError(400, "El recibo no es JSON válido");
+    }
+    return verifyDocument(keys, file.data, receipt);
+  });
+
+  return app;
+}

@@ -1,0 +1,25 @@
+{
+  "name": "firma-docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Firma y verificación de documentos con Ed25519 (MVP)",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@fastify/multipart": "^9.0.3",
+    "fastify": "^5.2.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}
