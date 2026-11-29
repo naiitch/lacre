@@ -23,7 +23,7 @@ function fakeVault(token = "s.token-de-prueba") {
     calls.push(`${init?.method} ${u.pathname}`);
     if ((init?.headers as Record<string, string>)["X-Vault-Token"] !== token) return json(403, { errors: ["permission denied"] });
     const body = init?.body ? JSON.parse(String(init.body)) : {};
-    if (u.pathname === "/v1/transit/keys/sello" && init?.method === "GET") {
+    if (u.pathname === "/v1/transit/keys/lacre" && init?.method === "GET") {
       if (!exists) return json(404, { errors: [] });
       return json(200, {
         data: {
@@ -33,16 +33,16 @@ function fakeVault(token = "s.token-de-prueba") {
         },
       });
     }
-    if (u.pathname === "/v1/transit/keys/sello" && init?.method === "POST") {
+    if (u.pathname === "/v1/transit/keys/lacre" && init?.method === "POST") {
       exists = true;
       versions.push(gen());
       return new Response(null, { status: 204 });
     }
-    if (u.pathname === "/v1/transit/keys/sello/rotate") {
+    if (u.pathname === "/v1/transit/keys/lacre/rotate") {
       versions.push(gen());
       return new Response(null, { status: 204 });
     }
-    if (u.pathname === "/v1/transit/sign/sello") {
+    if (u.pathname === "/v1/transit/sign/lacre") {
       const v = body.key_version ?? versions.length;
       const sig = sign(null, Buffer.from(body.input, "base64"), versions[v - 1]!.priv).toString("base64");
       return json(200, { data: { signature: `vault:v${v}:${sig}`, key_version: v } });
@@ -70,7 +70,7 @@ describe("VaultKeyStore", () => {
     const keys = new VaultKeyStore(cfg, join(dir, "public"), v.fetch);
     const kid = await keys.init();
     expect(kid).toMatch(/^[0-9a-f]{32}$/);
-    expect(v.calls).toContain("POST /v1/transit/keys/sello");
+    expect(v.calls).toContain("POST /v1/transit/keys/lacre");
 
     const r = await signDocument(keys, doc, "c.pdf");
     expect(r.kid).toBe(kid);

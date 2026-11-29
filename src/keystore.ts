@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 
 /**
- * Lo que el resto de Sello necesita de las claves. Nadie ve la clave privada:
+ * Lo que el resto de Lacre necesita de las claves. Nadie ve la clave privada:
  * se pide "firma esto con la clave X" y se recibe la firma.
  *  - KeyStore: clave en disco, cifrada con passphrase (desarrollo).
  *  - VaultKeyStore: clave dentro de HashiCorp Vault (Transit); nunca sale de allí.

@@ -1,6 +1,6 @@
 /**
  * Claves en HashiCorp Vault (motor Transit). La clave privada Ed25519 se genera
- * DENTRO de Vault y nunca sale: Sello envía los bytes y Vault devuelve la firma.
+ * DENTRO de Vault y nunca sale: Lacre envía los bytes y Vault devuelve la firma.
  *
  * - Cada versión de la clave de Transit es un kid distinto (SHA-256 de su pública).
  * - Rotar = `vault write -f transit/keys/<nombre>/rotate`; las versiones antiguas
@@ -19,7 +19,7 @@ export interface VaultConfig {
   addr: string; // p. ej. http://127.0.0.1:8200
   token: string;
   mount?: string; // transit
-  keyName?: string; // sello
+  keyName?: string; // lacre
   namespace?: string; // Vault Enterprise / HCP
 }
 
@@ -44,7 +44,7 @@ export class VaultKeyStore implements KeyProvider {
     private readonly fetchImpl: typeof fetch = fetch,
   ) {
     this.mount = cfg.mount ?? "transit";
-    this.keyName = cfg.keyName ?? "sello";
+    this.keyName = cfg.keyName ?? "lacre";
     if (!/^[\w-]+$/.test(this.mount) || !/^[\w-]+$/.test(this.keyName)) throw new VaultError("Nombre de montaje o clave no válido");
     mkdirSync(publicDir, { recursive: true });
   }

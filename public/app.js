@@ -1,4 +1,4 @@
-// Sello · interfaz. Vanilla JS, sin dependencias.
+// Lacre · interfaz. Vanilla JS, sin dependencias.
 // Todo el contenido que viene del servidor o de la IA se pinta con textContent
 // (nunca innerHTML): un PDF malicioso no puede inyectar HTML en la página.
 
@@ -70,7 +70,7 @@ function showView(name) {
   if (name === "keys") loadKeys();
   if (name === "envelopes") loadEnvelopes();
   if (name === "audit") { loadAudit(); checkAudit(); loadAutoAnchor(); }
-  if (name !== "signer") try { localStorage.setItem("sello.view", name); } catch {}
+  if (name !== "signer") try { localStorage.setItem("lacre.view", name); } catch {}
 }
 for (const btn of $$(".nav-item")) btn.addEventListener("click", () => { showView(btn.dataset.view); $("#main").focus(); });
 
@@ -199,21 +199,21 @@ const fmtClock = (ms) => {
 /** Duración del último análisis con este modelo; null si aún no hay ninguno. */
 function estimateMs() {
   try {
-    const saved = JSON.parse(localStorage.getItem(`sello.duration.${state.ai?.model}`) ?? "null");
+    const saved = JSON.parse(localStorage.getItem(`lacre.duration.${state.ai?.model}`) ?? "null");
     return saved ? saved.ms : null;
   } catch {
     return null;
   }
 }
 function rememberDuration(ms) {
-  try { localStorage.setItem(`sello.duration.${state.ai?.model}`, JSON.stringify({ ms })); } catch {}
+  try { localStorage.setItem(`lacre.duration.${state.ai?.model}`, JSON.stringify({ ms })); } catch {}
 }
 
 /** Si el usuario se fue a otra pestaña durante los minutos de espera, avisarle en el título. */
 function notifyDone() {
   if (!document.hidden && document.hasFocus()) return;
   const original = document.title;
-  document.title = "✓ Análisis listo · Sello";
+  document.title = "✓ Análisis listo · Lacre";
   const restore = () => { document.title = original; window.removeEventListener("focus", restore); };
   window.addEventListener("focus", restore);
 }
@@ -479,10 +479,10 @@ function linkItem(name, email, url, delivery) {
 
 /* ========================= Sobres: seguimiento ========================= */
 function loadMyEnvelopes() {
-  try { return JSON.parse(localStorage.getItem("sello.envelopes") ?? "[]"); } catch { return []; }
+  try { return JSON.parse(localStorage.getItem("lacre.envelopes") ?? "[]"); } catch { return []; }
 }
 function saveEnvelope(e) {
-  try { localStorage.setItem("sello.envelopes", JSON.stringify([e, ...loadMyEnvelopes()].slice(0, 30))); } catch {}
+  try { localStorage.setItem("lacre.envelopes", JSON.stringify([e, ...loadMyEnvelopes()].slice(0, 30))); } catch {}
 }
 
 async function loadEnvelopes() {
@@ -543,7 +543,7 @@ async function remind(env, btn) {
       const l = mine.links.find((x) => x.email === r.email);
       if (l) l.url = r.url;
     }
-    try { localStorage.setItem("sello.envelopes", JSON.stringify(all)); } catch {}
+    try { localStorage.setItem("lacre.envelopes", JSON.stringify(all)); } catch {}
   }
   const failed = (data.deliveries ?? []).filter((d) => !d.sent).length;
   toast(data.deliveries
@@ -614,11 +614,11 @@ async function openSignerLink(token) {
 
 /* ========================= Historial (solo este navegador) ========================= */
 function loadHistory() {
-  try { return JSON.parse(localStorage.getItem("sello.history") ?? "[]"); } catch { return []; }
+  try { return JSON.parse(localStorage.getItem("lacre.history") ?? "[]"); } catch { return []; }
 }
 function addHistory(r) {
   const list = [{ name: r.fileName, at: r.signedAt }, ...loadHistory()].slice(0, 6);
-  try { localStorage.setItem("sello.history", JSON.stringify(list)); } catch {}
+  try { localStorage.setItem("lacre.history", JSON.stringify(list)); } catch {}
   renderHistory();
 }
 function renderHistory() {
@@ -661,7 +661,7 @@ const REASONS = {
   documento_modificado: ["El documento ha sido modificado", "El PDF no coincide byte a byte con el que se firmó."],
   firma_invalida: ["El recibo ha sido alterado", "La firma no corresponde a los datos del recibo (fecha, huella o nombre cambiados)."],
   clave_desconocida: ["Clave desconocida", "Este recibo se firmó con una clave que este servidor no conoce."],
-  recibo_mal_formado: ["Recibo no válido", "El archivo no tiene el formato de un recibo de Sello."],
+  recibo_mal_formado: ["Recibo no válido", "El archivo no tiene el formato de un recibo de Lacre."],
   version_no_soportada: ["Versión no soportada", "El recibo es de una versión que este servidor no entiende."],
 };
 
@@ -921,13 +921,30 @@ function spawnBubbles() {
 
 function setupOpaque() {
   const box = $("#opt-opaque");
-  try { box.checked = localStorage.getItem("sello.opaque") === "1"; } catch {}
+  try { box.checked = localStorage.getItem("lacre.opaque") === "1"; } catch {}
   const apply = () => document.documentElement.classList.toggle("opaque", box.checked);
-  box.addEventListener("change", () => { apply(); try { localStorage.setItem("sello.opaque", box.checked ? "1" : "0"); } catch {} });
+  box.addEventListener("change", () => { apply(); try { localStorage.setItem("lacre.opaque", box.checked ? "1" : "0"); } catch {} });
   apply();
 }
 
 /* ========================= Arranque ========================= */
+// El proyecto se llamaba «Sello»: copiamos una vez los datos guardados con ese prefijo
+// (sobres creados, historial, preferencias) al nuevo, sin borrar los antiguos.
+function migrateStorage() {
+  try {
+    if (localStorage.getItem("lacre.migrated")) return;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith("sello.")) {
+        const nk = "lacre." + k.slice(6);
+        if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k));
+      }
+    }
+    localStorage.setItem("lacre.migrated", "1");
+  } catch {}
+}
+
+migrateStorage();
 spawnBubbles();
 tickClock();
 setInterval(tickClock, 1000);
@@ -943,6 +960,6 @@ if (invite) {
   openSignerLink(invite[1]);
 } else {
   let initial = "sign";
-  try { initial = localStorage.getItem("sello.view") ?? "sign"; } catch {}
+  try { initial = localStorage.getItem("lacre.view") ?? "sign"; } catch {}
   showView(VIEW_NAMES[initial] && initial !== "signer" ? initial : "sign");
 }

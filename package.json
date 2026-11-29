@@ -1,9 +1,9 @@
 {
-  "name": "firma-docs",
+  "name": "lacre",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Firma y verificación de documentos con Ed25519 (MVP)",
+  "description": "Firma y verificación de documentos PDF",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",

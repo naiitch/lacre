@@ -1,8 +1,8 @@
-# Sello · firma y verificación de documentos
+# Lacre
 
-[![CI](https://github.com/naiitch/firma-docs/actions/workflows/ci.yml/badge.svg)](https://github.com/naiitch/firma-docs/actions/workflows/ci.yml)
+[![CI](https://github.com/naiitch/lacre/actions/workflows/ci.yml/badge.svg)](https://github.com/naiitch/lacre/actions/workflows/ci.yml)
 
-Sube un PDF, deja que una IA local te señale los riesgos, fírmalo y obtén un recibo que cualquiera puede verificar. También permite que firmen varias personas.
+Firma y verificación de documentos PDF, con sello de tiempo, firma por varias personas, análisis previo con IA local y registro de auditoría.
 
 ## Requisitos
 
@@ -74,18 +74,18 @@ SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=tu-cuenta@gmail.com
 SMTP_PASS=<contraseña de aplicación>
-MAIL_FROM=Sello <tu-cuenta@gmail.com>
-APP_URL=https://la-direccion-publica-de-sello
+MAIL_FROM=Lacre <tu-cuenta@gmail.com>
+APP_URL=https://la-direccion-publica-de-lacre
 ```
 
 `APP_URL` es la dirección que aparecerá en los enlaces de los correos.
 
 ### Guardar las pruebas de auditoría fuera del equipo
 
-Sello sella periódicamente su historial con una autoridad externa. Para que esas pruebas sirvan si alguien borra el historial, guárdalas en otro sitio (otro disco, una carpeta sincronizada en la nube…):
+Lacre sella periódicamente su historial con una autoridad externa. Para que esas pruebas sirvan si alguien borra el historial, guárdalas en otro sitio (otro disco, una carpeta sincronizada en la nube…):
 
 ```
-AUDIT_ANCHOR_DIR=D:/copias/sello-anclajes
+AUDIT_ANCHOR_DIR=D:/copias/lacre-anclajes
 ```
 
 ### Clave de firma en HashiCorp Vault (producción)
@@ -101,7 +101,7 @@ Los pasos están en [docs/vault.md](docs/vault.md).
 
 ### Documentos escaneados (OCR)
 
-No hay que configurar nada: si un PDF no tiene texto, Sello lo lee con OCR en tu equipo. La primera vez descarga el modelo de español (unos 20 MB).
+No hay que configurar nada: si un PDF no tiene texto, Lacre lo lee con OCR en tu equipo. La primera vez descarga el modelo de español (unos 20 MB).
 
 ## Probar con documentos de ejemplo
 
@@ -123,8 +123,8 @@ npm run analyze -- samples/contrato-prueba.pdf
 
 | Comando | Qué hace |
 |---|---|
-| `npm run dev` | Arranca Sello y lo reinicia al cambiar el código |
-| `npm start` | Arranca Sello |
+| `npm run dev` | Arranca Lacre y lo reinicia al cambiar el código |
+| `npm start` | Arranca Lacre |
 | `npm test` | Pasa los tests |
 | `npm run typecheck` | Comprueba los tipos |
 | `npm run analyze -- <pdf>` | Analiza un PDF con la IA desde la terminal |
@@ -139,7 +139,7 @@ npm run analyze -- samples/contrato-prueba.pdf
 | El análisis tarda mucho | Es normal sin GPU. Puedes firmar sin analizar o usar un modelo más pequeño. |
 | El recibo sale «sin sello» | No hubo conexión con la autoridad de sellado. La firma es válida igualmente. |
 | Los correos no llegan | Sin `SMTP_HOST` se guardan en `outbox/`. Si usas Gmail, necesitas una contraseña de aplicación. |
-| Error al usar Vault | Vault tiene que estar arrancado y desprecintado antes de arrancar Sello. |
+| Error al usar Vault | Vault tiene que estar arrancado y desprecintado antes de arrancar Lacre. |
 
 ## Qué validez tiene
 

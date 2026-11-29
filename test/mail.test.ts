@@ -45,7 +45,7 @@ async function multipart(fields: Record<string, string>) {
 }
 
 function app(mailer?: Mailer, audit?: AuditLog) {
-  return buildServer(keys, { envelopes: new EnvelopeStore(join(dir, "env"), keys), mailer, audit, appUrl: "https://sello.example.org/" });
+  return buildServer(keys, { envelopes: new EnvelopeStore(join(dir, "env"), keys), mailer, audit, appUrl: "https://lacre.example.org/" });
 }
 
 describe("plantillas", () => {
@@ -105,7 +105,7 @@ describe("invitaciones en la API", () => {
     });
     expect(res.statusCode).toBe(201);
     for (const m of sent) {
-      expect(m.text).toContain("https://sello.example.org/#firmar=");
+      expect(m.text).toContain("https://lacre.example.org/#firmar=");
       expect(m.text + m.html).not.toContain("atacante");
     }
   });
@@ -120,7 +120,7 @@ describe("invitaciones en la API", () => {
 
     expect(created.deliveries).toEqual([{ email: "ana@example.com", sent: true }, { email: "luis@example.com", sent: true }]);
     expect(sent.map((m) => m.to)).toEqual(["ana@example.com", "luis@example.com"]);
-    const anaLink = `https://sello.example.org/#firmar=${created.signers[0].token}`;
+    const anaLink = `https://lacre.example.org/#firmar=${created.signers[0].token}`;
     expect(sent[0]!.text).toContain(anaLink); // APP_URL, sin barra doble
     expect(sent[0]!.text).toContain("Gracias");
     expect(sent[0]!.text).toContain("Luis Pérez"); // "También firman"

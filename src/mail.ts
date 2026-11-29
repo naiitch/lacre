@@ -55,7 +55,7 @@ export class NodeMailer implements Mailer {
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").slice(0, 200);
 
 export function createMailer(env: NodeJS.ProcessEnv = process.env): Mailer {
-  const from = env.MAIL_FROM ?? "Sello <no-responder@sello.local>";
+  const from = env.MAIL_FROM ?? "Lacre <no-responder@lacre.local>";
   if (env.SMTP_HOST) {
     const port = Number(env.SMTP_PORT ?? 587);
     const transport = nodemailer.createTransport({
@@ -81,7 +81,7 @@ function layout(title: string, body: string): string {
   return `<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#d6ecfa;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#13222e">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #9cc6e4;border-radius:10px;overflow:hidden">
-<tr><td style="padding:14px 20px;background:linear-gradient(180deg,#e8f4fd,#bcdcf3);border-bottom:1px solid #9cc6e4;font-size:16px;color:#0f3a66"><b>Sello</b> · ${esc(title)}</td></tr>
+<tr><td style="padding:14px 20px;background:linear-gradient(180deg,#e8f4fd,#bcdcf3);border-bottom:1px solid #9cc6e4;font-size:16px;color:#0f3a66"><b>Lacre</b> · ${esc(title)}</td></tr>
 <tr><td style="padding:20px;font-size:14px;line-height:1.55">${body}</td></tr>
 <tr><td style="padding:12px 20px;background:#f2f7fb;border-top:1px solid #dbe8f2;font-size:12px;color:#4d6170">Firma electrónica simple. Si no esperabas este correo, ignóralo.</td></tr>
 </table></td></tr></table></body></html>`;
@@ -130,12 +130,12 @@ export function completedEmail(d: { name: string; fileName: string; signers: str
     text: `Hola, ${d.name}:
 
 El documento «${d.fileName}» ya lo han firmado: ${d.signers.join(", ")}.
-Adjuntamos el recibo conjunto. Guárdalo junto al PDF: con los dos, cualquiera puede comprobar en Sello que el documento no ha cambiado y quién lo firmó.`,
+Adjuntamos el recibo conjunto. Guárdalo junto al PDF: con los dos, cualquiera puede comprobar en Lacre que el documento no ha cambiado y quién lo firmó.`,
     html: layout("Documento completo", `
 <p>Hola, <b>${esc(d.name)}</b>:</p>
 <p>El documento <b>«${esc(d.fileName)}»</b> ya lo han firmado todas las personas:</p>
 <ul>${d.signers.map((s) => `<li>✓ ${esc(s)}</li>`).join("")}</ul>
-<p>Adjuntamos el <b>recibo conjunto</b>. Guárdalo junto al PDF: con los dos, cualquiera puede comprobar en Sello que el documento no ha cambiado y quién lo firmó.</p>`),
+<p>Adjuntamos el <b>recibo conjunto</b>. Guárdalo junto al PDF: con los dos, cualquiera puede comprobar en Lacre que el documento no ha cambiado y quién lo firmó.</p>`),
     attachments: [{ filename: `${base}.recibo-conjunto.json`, content: d.receiptJson, contentType: "application/json" }],
   };
 }
