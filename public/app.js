@@ -82,6 +82,14 @@ function setupDrop(label, input, onFile) {
   });
 }
 
+/** Sacude la zona de arrastre y explica el motivo. */
+function rejectDrop(zone, msg) {
+  zone.classList.remove("is-rejected");
+  void zone.offsetWidth; // reinicia la animación
+  zone.classList.add("is-rejected");
+  toast(msg);
+}
+
 /* ========================= Firmar ========================= */
 const sign = { file: null, hash: null, receipt: null, analysisCtrl: null, timer: null };
 
@@ -90,12 +98,16 @@ function setStep(n) {
     const i = Number(s.dataset.step);
     s.classList.toggle("is-current", i === n);
     s.classList.toggle("is-done", i < n);
+    $(".step-orb", s).textContent = i < n ? "✓" : String(i);
+    if (i === n) s.setAttribute("aria-current", "step");
+    else s.removeAttribute("aria-current");
   }
   for (const st of $$(".stage")) st.hidden = Number(st.dataset.stage) !== n;
 }
 
 setupDrop($("#sign-drop"), $("#sign-file"), async (file) => {
-  if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return toast("Elige un archivo PDF");
+  if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return rejectDrop($("#sign-drop"), "Solo se pueden firmar archivos PDF");
+  if (state.maxFileBytes && file.size > state.maxFileBytes) return rejectDrop($("#sign-drop"), `El PDF supera ${fmtBytes(state.maxFileBytes)}`);
   sign.file = file;
   $("#sign-drop").hidden = true;
   $("#sign-filecard").hidden = false;
@@ -134,12 +146,25 @@ $("#btn-analyze").addEventListener("click", async () => {
     ? `analizando en tu equipo con ${state.ai.model}; sin GPU puede tardar varios minutos`
     : "analizando el documento…";
 
+  // Estimación a partir de la duración del último análisis con este modelo (por página).
+  const estimate = estimateMs();
+  const bar = $("#analyze-progress .aero-progress");
+  bar.classList.toggle("is-indeterminate", !estimate);
   const started = Date.now();
+  const tick = () => {
+    const ms = Date.now() - started;
+    $("#progress-elapsed").textContent = fmtClock(ms);
+    if (estimate) {
+      const pct = Math.min(95, (ms / estimate) * 100); // nunca 100 % hasta que termine de verdad
+      bar.style.setProperty("--pct", `${pct}%`);
+      bar.setAttribute("aria-valuenow", String(Math.round(pct)));
+      const left = estimate - ms;
+      $("#progress-left").textContent = left > 30_000 ? ` · quedan ≈ ${Math.ceil(left / 60_000)} min` : " · casi listo";
+    }
+  };
+  tick();
   clearInterval(sign.timer);
-  sign.timer = setInterval(() => {
-    const s = Math.floor((Date.now() - started) / 1000);
-    $("#progress-elapsed").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  }, 1000);
+  sign.timer = setInterval(tick, 1000);
 
   sign.analysisCtrl = new AbortController();
   let result;
@@ -155,9 +180,38 @@ $("#btn-analyze").addEventListener("click", async () => {
     clearInterval(sign.timer);
     $("#analyze-progress").hidden = true;
   }
+  if (result.data?.status === "ok") rememberDuration(Date.now() - started);
   renderAnalysis(result);
   $("#confirm-bar").hidden = false;
+  notifyDone();
 });
+
+const fmtClock = (ms) => {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+/** Duración del último análisis con este modelo; null si aún no hay ninguno. */
+function estimateMs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(`sello.duration.${state.ai?.model}`) ?? "null");
+    return saved ? saved.ms : null;
+  } catch {
+    return null;
+  }
+}
+function rememberDuration(ms) {
+  try { localStorage.setItem(`sello.duration.${state.ai?.model}`, JSON.stringify({ ms })); } catch {}
+}
+
+/** Si el usuario se fue a otra pestaña durante los minutos de espera, avisarle en el título. */
+function notifyDone() {
+  if (!document.hidden && document.hasFocus()) return;
+  const original = document.title;
+  document.title = "✓ Análisis listo · Sello";
+  const restore = () => { document.title = original; window.removeEventListener("focus", restore); };
+  window.addEventListener("focus", restore);
+}
 
 $("#btn-skip-analysis").addEventListener("click", () => {
   sign.analysisCtrl?.abort();
@@ -215,7 +269,20 @@ function renderAnalysis({ status, data }) {
         h("p", {}, "La IA puede haberse equivocado en esos datos. Están marcadas con ⚠."))));
   }
 
+  // Semáforo: de un vistazo, cuántos riesgos hay de cada gravedad.
+  const count = (sev) => a.risks.filter((r) => r.severity === sev).length;
+  const verdict = count("alta") ? ["alta", "Revisa con calma antes de firmar"]
+    : count("media") ? ["media", "Hay puntos a tener en cuenta"]
+    : ["baja", "Sin riesgos relevantes detectados"];
+
   nodes.push(h("div", { class: "summary-card" },
+    h("div", { class: "traffic" },
+      h("div", { class: "lights", "aria-hidden": "true" },
+        ["alta", "media", "baja"].map((s) => h("span", { class: `lamp ${s} ${s === verdict[0] ? "on" : ""}` }))),
+      h("div", {},
+        h("div", { class: "traffic-title" }, verdict[1]),
+        h("div", { class: "traffic-counts" },
+          ["alta", "media", "baja"].map((s) => h("span", { class: `count ${s}` }, `${count(s)} ${s}`))))),
     h("h3", {}, a.title || "Documento"),
     h("p", {}, a.summary),
     h("div", { class: "meta" },
@@ -284,6 +351,14 @@ $("#btn-copy").addEventListener("click", async () => {
   toast("Recibo copiado");
 });
 
+// Atajo: lleva el PDF y el recibo recién firmados a Verificar y lo comprueba.
+$("#btn-verify-now").addEventListener("click", () => {
+  setVerifyPdf(sign.file);
+  setVerifyReceipt(sign.receipt, `${sign.receipt.fileName.replace(/\.pdf$/i, "")}.recibo.json`);
+  showView("verify");
+  $("#btn-verify").click();
+});
+
 /* ========================= Historial (solo este navegador) ========================= */
 function loadHistory() {
   try { return JSON.parse(localStorage.getItem("sello.history") ?? "[]"); } catch { return []; }
@@ -304,22 +379,29 @@ function renderHistory() {
 const ver = { pdf: null, receipt: null };
 const updateVerifyBtn = () => ($("#btn-verify").disabled = !(ver.pdf && ver.receipt));
 
-setupDrop($("#verify-pdf-drop"), $("#verify-pdf"), (file) => {
+function setVerifyPdf(file) {
   ver.pdf = file;
   $("#verify-pdf-label").textContent = file.name;
   $("#verify-pdf-drop").classList.add("is-filled");
+  $("#verify-result").replaceChildren();
   updateVerifyBtn();
-});
+}
+function setVerifyReceipt(receipt, name) {
+  ver.receipt = receipt;
+  $("#verify-rec-label").textContent = name;
+  $("#verify-rec-drop").classList.add("is-filled");
+  $("#verify-result").replaceChildren();
+  updateVerifyBtn();
+}
+setupDrop($("#verify-pdf-drop"), $("#verify-pdf"), setVerifyPdf);
 setupDrop($("#verify-rec-drop"), $("#verify-rec"), async (file) => {
   try {
-    ver.receipt = JSON.parse(await file.text());
-    $("#verify-rec-label").textContent = file.name;
-    $("#verify-rec-drop").classList.add("is-filled");
+    setVerifyReceipt(JSON.parse(await file.text()), file.name);
   } catch {
     ver.receipt = null;
-    toast("El recibo no es un JSON válido");
+    rejectDrop($("#verify-rec-drop"), "El recibo no es un JSON válido");
+    updateVerifyBtn();
   }
-  updateVerifyBtn();
 });
 
 const REASONS = {
@@ -365,6 +447,7 @@ async function loadStatus() {
   const { data } = await api("/status", { method: "GET" });
   state.ai = data.ai;
   state.activeKid = data.activeKid;
+  state.maxFileBytes = data.maxFileBytes;
   $("#status-key").textContent = `Clave activa: ${data.activeKid}`;
   const g = $("#ai-gadget");
   if (!data.ai) {

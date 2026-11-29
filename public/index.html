@@ -95,8 +95,9 @@
             <!-- Paso 2 -->
             <div class="stage" data-stage="2" hidden>
               <div class="progress-panel" id="analyze-progress" hidden>
-                <div class="aero-progress" role="progressbar" aria-label="Analizando" aria-busy="true"><span></span></div>
-                <p class="progress-text"><strong id="progress-elapsed">0:00</strong> · <span id="progress-hint"></span></p>
+                <div class="aero-progress" role="progressbar" aria-label="Analizando" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+                <p class="progress-text"><strong id="progress-elapsed">0:00</strong><span id="progress-left"></span> · <span id="progress-hint"></span></p>
+                <p class="progress-tip">Puedes cambiar de sección o de pestaña: te avisamos en el título cuando termine.</p>
                 <button class="link-btn" id="btn-skip-analysis">Saltar el análisis y firmar</button>
               </div>
 
@@ -119,6 +120,7 @@
               <div class="actions">
                 <button class="aero-btn primary" id="btn-download">Descargar recibo</button>
                 <button class="aero-btn" id="btn-copy">Copiar</button>
+                <button class="aero-btn" id="btn-verify-now"><img src="assets/icons/vista_firewall_1.ico" alt=""> Verificar ahora</button>
                 <button class="aero-btn" id="btn-restart">Firmar otro</button>
               </div>
               <p class="note">Guarda el recibo junto al PDF. Con los dos, cualquiera puede comprobar en <em>Verificar</em> que el documento no ha cambiado.</p>
