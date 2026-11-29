@@ -323,11 +323,34 @@ $("#btn-sign").addEventListener("click", async () => {
   setStep(3);
 });
 
-function receiptDetails(r) {
+const tsaHost = (url) => { try { return new URL(url).hostname.replace(/^timestamp\./, ""); } catch { return url; } };
+
+/** Fila del sello de tiempo. `check` es el resultado de /verify (si lo hay). */
+function timestampRow(r, check) {
+  if (check === undefined) {
+    // Recién firmado: el servidor ya comprobó el sello antes de añadirlo.
+    return r.timestamp
+      ? h("span", { class: "ts ok" }, `✓ ${fmtDateSec(r.timestamp.genTime)} · ${tsaHost(r.timestamp.tsa)}`)
+      : h("span", { class: "ts none" }, "Sin sello: ninguna autoridad respondió. La fecha solo la acredita este servidor.");
+  }
+  if (check === null) return h("span", { class: "ts none" }, "El recibo no tiene sello de tiempo");
+  if (!check.valid) {
+    const why = { sello_no_corresponde: "no corresponde a esta firma", firma_tsa_invalida: "la firma de la autoridad no es válida", sello_mal_formado: "está dañado" };
+    return h("span", { class: "ts bad" }, `⚠ El sello ${why[check.reason] ?? "no es válido"}`);
+  }
+  return h("span", { class: `ts ${check.trusted ? "ok" : "warn"}` },
+    `${check.trusted ? "✓" : "⚠"} ${fmtDateSec(check.genTime)} · ${check.tsaName}`,
+    !check.trusted && h("small", {}, "Autoridad sin raíz de confianza configurada"),
+    check.clockSkew && h("small", {}, "La hora del servidor y la de la autoridad difieren más de 10 min"));
+}
+const fmtDateSec = (iso) => new Date(iso).toLocaleString("es-ES", { dateStyle: "long", timeStyle: "medium" });
+
+function receiptDetails(r, check) {
   return h("dl", { class: "kv" },
     h("dt", {}, "Documento"), h("dd", {}, r.fileName),
     h("dt", {}, "Tamaño"), h("dd", {}, fmtBytes(r.size)),
     h("dt", {}, "Firmado"), h("dd", {}, fmtDate(r.signedAt)),
+    h("dt", {}, "Sello de tiempo"), h("dd", {}, timestampRow(r, check)),
     h("dt", {}, "Huella"), h("dd", {}, h("code", { title: r.documentHash }, short(r.documentHash))),
     h("dt", {}, "Clave"), h("dd", {}, h("code", {}, r.kid)),
     h("dt", {}, "Algoritmo"), h("dd", {}, `${r.alg} sobre ${r.hashAlg}`));
@@ -420,7 +443,7 @@ $("#btn-verify").addEventListener("click", async () => {
   if (data.valid) {
     box.replaceChildren(h("div", { class: "verdict" },
       icon("vista_firewall_status_1.ico", "seal"),
-      h("div", {}, h("h3", {}, "Documento íntegro y firmado"), receiptDetails(ver.receipt))));
+      h("div", {}, h("h3", {}, "Documento íntegro y firmado"), receiptDetails(ver.receipt, data.timestamp))));
   } else {
     const [title, text] = REASONS[data.reason] ?? ["No se pudo verificar", data.message ?? ""];
     box.replaceChildren(h("div", { class: "verdict invalid" },

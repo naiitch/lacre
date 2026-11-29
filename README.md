@@ -49,5 +49,14 @@ Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba
 - Clave privada cifrada (AES-256-CBC, PKCS#8) en `keys/`. Las públicas se archivan para siempre en `keys/public/`, así los recibos siguen verificándose tras rotar.
 - Tipo de archivo validado por bytes (`%PDF-`), no por extensión.
 
+## Sello de tiempo (RFC 3161)
+- Al firmar, se pide a una autoridad de sellado (TSA) un sello sobre el **SHA-256 de la firma Ed25519** (como CAdES-T). A la TSA solo le llega ese hash.
+- Por defecto DigiCert y, si falla, FreeTSA (`TSA_URLS`, separadas por comas; `off` para desactivar). Si ninguna responde, se firma igualmente y el recibo sale sin sello.
+- El sello va en `receipt.timestamp` (`tsa`, `genTime`, `token` en DER base64), fuera de lo firmado: no se puede falsificar (debe cuadrar con la firma y estar firmado por la TSA); como mucho se puede quitar.
+- `/verify` devuelve `timestamp`: `null` (sin sello), `{ valid: false, reason }` o `{ valid: true, genTime, trusted, tsaName, clockSkew }`.
+  - `trusted`: la cadena del certificado de la TSA llega a una raíz de `tsa-roots/` (incluida: DigiCert Trusted Root G4, exportada del almacén de Windows).
+  - `clockSkew`: la hora del servidor y la de la TSA difieren más de 10 minutos.
+- La verificación de sellos no necesita conexión.
+
 ## Pendiente (fase 2)
-OCR para PDFs escaneados, varios firmantes, sellado de tiempo RFC 3161, KMS/Vault, log de auditoría encadenado, frontend.
+OCR para PDFs escaneados, varios firmantes, KMS/Vault, log de auditoría encadenado.

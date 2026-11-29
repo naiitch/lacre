@@ -6,8 +6,10 @@ import type { KeyStore } from "./keystore.js";
 import { sha256Hex, signDocument, verifyDocument } from "./signing.js";
 import type { Extractor } from "./extraction.js";
 import { analyzeDocument } from "./analysis.js";
+import type { Timestamp, TimestampService } from "./timestamp.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_CLOCK_SKEW_MS = 10 * 60_000;
 const PDF_MAGIC = Buffer.from("%PDF-");
 
 interface UploadParts {
@@ -47,7 +49,7 @@ function assertPdf(data: Buffer) {
 
 export function buildServer(
   keys: KeyStore,
-  opts: { logger?: boolean; extractor?: Extractor } = {},
+  opts: { logger?: boolean; extractor?: Extractor; timestamps?: TimestampService } = {},
 ): FastifyInstance {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: MAX_FILE_BYTES + 64 * 1024 });
 
@@ -76,7 +78,10 @@ export function buildServer(
     if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
     assertPdf(file.data);
     const receipt = signDocument(keys, file.data, file.name);
-    return reply.code(201).send(receipt);
+    // Sello de tiempo externo sobre la firma. Si ninguna TSA responde, el recibo sale
+    // sin sello (válido, pero la fecha solo la acredita este servidor).
+    const timestamp = await opts.timestamps?.stamp(receipt.signature);
+    return reply.code(201).send(timestamp ? { ...receipt, timestamp } : receipt);
   });
 
   /** Análisis con IA previo a firmar. No firma nada: solo ayuda a revisar. */
@@ -100,8 +105,21 @@ export function buildServer(
     } catch {
       throw httpError(400, "El recibo no es JSON válido");
     }
-    return verifyDocument(keys, file.data, receipt);
+    const result = verifyDocument(keys, file.data, receipt);
+    if (!result.valid) return result;
+    return { ...result, timestamp: await checkTimestamp(receipt as Record<string, unknown>) };
   });
+
+  /** null = el recibo no trae sello. Avisa si la hora de la TSA y la del servidor difieren mucho. */
+  async function checkTimestamp(receipt: Record<string, unknown>) {
+    const ts = receipt.timestamp as Partial<Timestamp> | undefined;
+    if (!ts || typeof ts.token !== "string") return null;
+    if (!opts.timestamps) return { valid: false as const, reason: "sin_verificador" as const };
+    const check = await opts.timestamps.verify(ts.token, String(receipt.signature));
+    if (!check.valid) return check;
+    const skewMs = Math.abs(Date.parse(check.genTime) - Date.parse(String(receipt.signedAt)));
+    return { ...check, tsa: typeof ts.tsa === "string" ? ts.tsa : undefined, clockSkew: skewMs > MAX_CLOCK_SKEW_MS };
+  }
 
   return app;
 }

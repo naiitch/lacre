@@ -408,6 +408,10 @@ code { font-family: Consolas, "Cascadia Mono", monospace; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 #verify-result { margin-top: 16px; }
+.ts { display: inline-flex; flex-direction: column; font-weight: 600; }
+.ts small { font-weight: 400; color: var(--muted); }
+.ts.ok { color: var(--green-dark); } .ts.warn { color: #8a5a00; } .ts.bad { color: var(--red); }
+.ts.none { font-weight: 400; color: var(--muted); }
 
 /* Claves */
 .keycard {
