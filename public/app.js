@@ -53,7 +53,10 @@ async function api(path, { file, fields = {}, method = "POST" } = {}) {
 }
 
 /* ========================= Navegación ========================= */
-const VIEW_NAMES = { sign: "Firmar", verify: "Verificar", audit: "Auditoría", keys: "Claves", about: "Cómo funciona" };
+const VIEW_NAMES = {
+  sign: "Firmar", envelopes: "Sobres", verify: "Verificar", audit: "Auditoría",
+  keys: "Claves", about: "Cómo funciona", signer: "Invitación de firma",
+};
 
 function showView(name) {
   for (const btn of $$(".nav-item")) {
@@ -65,8 +68,9 @@ function showView(name) {
   for (const v of $$(".view")) v.hidden = v.dataset.view !== name;
   $("#crumb").textContent = VIEW_NAMES[name];
   if (name === "keys") loadKeys();
+  if (name === "envelopes") loadEnvelopes();
   if (name === "audit") { loadAudit(); checkAudit(); }
-  try { localStorage.setItem("sello.view", name); } catch {}
+  if (name !== "signer") try { localStorage.setItem("sello.view", name); } catch {}
 }
 for (const btn of $$(".nav-item")) btn.addEventListener("click", () => { showView(btn.dataset.view); $("#main").focus(); });
 
@@ -383,6 +387,162 @@ $("#btn-verify-now").addEventListener("click", () => {
   $("#btn-verify").click();
 });
 
+/* ========================= Sobres: crear ========================= */
+function showStage(name) {
+  for (const st of $$(".stage")) st.hidden = st.dataset.stage !== name;
+}
+
+function addSignerRow(name = "", email = "") {
+  const row = h("div", { class: "signer-row" },
+    h("label", {}, h("span", {}, "Nombre completo"), h("input", { type: "text", class: "aero-input", value: name, autocomplete: "off", maxlength: "100", required: true })),
+    h("label", {}, h("span", {}, "Email"), h("input", { type: "email", class: "aero-input", value: email, autocomplete: "off", maxlength: "200", required: true })),
+    h("button", { class: "icon-btn", type: "button", "aria-label": "Quitar firmante", onclick: () => { if ($$(".signer-row").length > 1) row.remove(); } }, "✕"));
+  $("#signer-rows").append(row);
+  $("input", row).focus();
+}
+
+$("#btn-envelope").addEventListener("click", () => {
+  setStep(2);
+  showStage("envelope");
+  $("#signer-rows").replaceChildren();
+  addSignerRow();
+  addSignerRow();
+});
+$("#btn-add-signer").addEventListener("click", () => ($$(".signer-row").length < 10 ? addSignerRow() : toast("Máximo 10 firmantes")));
+$("#btn-envelope-cancel").addEventListener("click", () => { setStep(1); showStage("1"); });
+$("#btn-restart-envelope").addEventListener("click", resetSign);
+$("#btn-go-envelopes").addEventListener("click", () => { resetSign(); showView("envelopes"); });
+
+$("#btn-create-envelope").addEventListener("click", async () => {
+  const signers = $$(".signer-row").map((r) => {
+    const [n, e] = $$("input", r);
+    return { name: n.value.trim(), email: e.value.trim() };
+  });
+  const btn = $("#btn-create-envelope");
+  btn.disabled = true;
+  const { ok, data } = await api("/envelopes", { file: sign.file, fields: { signers: JSON.stringify(signers) } });
+  btn.disabled = false;
+  if (!ok) return toast(data.message ?? "No se pudo crear el sobre");
+
+  const linkFor = (t) => `${location.origin}/#firmar=${t}`;
+  saveEnvelope({
+    id: data.envelopeId, adminToken: data.adminToken, fileName: sign.file.name, createdAt: new Date().toISOString(),
+    links: data.signers.map((s) => ({ name: s.name, email: s.email, url: linkFor(s.token) })),
+  });
+  $("#envelope-links").replaceChildren(...data.signers.map((s) => linkItem(s.name, s.email, linkFor(s.token))));
+  setStep(3);
+  showStage("envelope-done");
+});
+
+function linkItem(name, email, url) {
+  return h("li", { class: "link-item" },
+    icon("mail.png"),
+    h("div", { class: "link-text" }, h("strong", {}, name), h("span", {}, email), h("code", {}, url)),
+    h("button", { class: "aero-btn", onclick: async () => { await navigator.clipboard.writeText(url); toast(`Enlace de ${name} copiado`); } }, "Copiar"));
+}
+
+/* ========================= Sobres: seguimiento ========================= */
+function loadMyEnvelopes() {
+  try { return JSON.parse(localStorage.getItem("sello.envelopes") ?? "[]"); } catch { return []; }
+}
+function saveEnvelope(e) {
+  try { localStorage.setItem("sello.envelopes", JSON.stringify([e, ...loadMyEnvelopes()].slice(0, 30))); } catch {}
+}
+
+async function loadEnvelopes() {
+  const mine = loadMyEnvelopes();
+  const list = $("#envelope-list");
+  if (!mine.length) {
+    list.replaceChildren(h("div", { class: "empty" }, icon("vista_collab.ico"),
+      h("p", {}, "Aún no has creado ningún sobre. En ", h("em", {}, "Firmar"), ", elige un PDF y pulsa «Firmar con varias personas».")));
+    return;
+  }
+  const cards = await Promise.all(mine.map(async (e) => {
+    const { ok, data } = await api(`/envelopes/admin/${encodeURIComponent(e.adminToken)}`, { method: "GET" });
+    if (!ok) return h("div", { class: "env-card" }, h("strong", {}, e.fileName), h("p", { class: "muted" }, "No disponible en este servidor"));
+    const done = data.signers.filter((s) => s.signedAt).length;
+    const total = data.signers.length;
+    return h("article", { class: `env-card ${data.complete ? "complete" : ""}` },
+      h("header", { class: "env-head" },
+        icon(data.complete ? "vista_firewall_status_1.ico" : "vista_collab.ico"),
+        h("div", {}, h("strong", {}, data.fileName), h("div", { class: "muted" }, `Creado ${fmtDate(data.createdAt)}`)),
+        h("span", { class: `badge ${data.complete ? "" : "pending"}` }, data.complete ? "completo" : `${done} de ${total}`)),
+      h("div", { class: "aero-progress small" }, h("span", { style: `--pct:${(done / total) * 100}%` })),
+      h("ul", { class: "env-signers" }, data.signers.map((s) => {
+        const link = e.links?.find((l) => l.email === s.email);
+        return h("li", {},
+          h("span", { class: `dot ${s.signedAt ? "on" : ""}` }),
+          h("span", {}, s.name, h("small", {}, ` · ${s.email}`)),
+          h("span", { class: "muted" }, s.signedAt ? `firmó ${fmtDate(s.signedAt)}` : "pendiente"),
+          !s.signedAt && link && h("button", { class: "link-btn", onclick: async () => { await navigator.clipboard.writeText(link.url); toast(`Enlace de ${s.name} copiado`); } }, "copiar enlace"));
+      })),
+      h("div", { class: "actions" },
+        h("a", { class: "aero-btn", href: `/envelopes/admin/${encodeURIComponent(e.adminToken)}/pdf`, target: "_blank", rel: "noopener" }, "Ver PDF"),
+        data.complete && h("button", { class: "aero-btn primary", onclick: () => downloadJson(data.receipt, `${data.fileName.replace(/\.pdf$/i, "")}.recibo-conjunto.json`) }, "Descargar recibo conjunto")));
+  }));
+  list.replaceChildren(...cards);
+}
+
+function downloadJson(obj, name) {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ========================= Firmante (enlace de invitación) ========================= */
+async function openSignerLink(token) {
+  showView("signer");
+  const body = $("#signer-body");
+  const { ok, data } = await api(`/envelopes/sign/${encodeURIComponent(token)}`, { method: "GET" });
+  if (!ok) {
+    body.replaceChildren(h("div", { class: "verdict invalid" }, icon("vista_firewall_status_3.ico", "seal"),
+      h("div", {}, h("h3", {}, "Enlace no válido"), h("p", {}, data.message ?? "Pide a quien te lo envió un enlace nuevo."))));
+    return;
+  }
+  const others = h("ul", { class: "env-signers" }, data.signers.map((s) =>
+    h("li", {}, h("span", { class: `dot ${s.signed ? "on" : ""}` }), h("span", {}, s.name), h("span", { class: "muted" }, s.signed ? "ha firmado" : "pendiente"))));
+  const docCard = h("div", { class: "filecard" }, icon("notes.png"),
+    h("div", { class: "filecard-text" }, h("strong", {}, data.fileName), h("span", {}, fmtBytes(data.size)), h("code", { class: "hash" }, `SHA-256 ${data.documentHash}`)),
+    h("a", { class: "aero-btn", href: `/envelopes/sign/${encodeURIComponent(token)}/pdf`, target: "_blank", rel: "noopener" }, "Abrir PDF"));
+
+  if (data.me.signedAt) {
+    body.replaceChildren(docCard,
+      h("div", { class: "receipt", style: "margin-top:14px" }, icon("vista_firewall_status_1.ico", "seal"),
+        h("div", {}, h("h3", {}, "Ya has firmado"), h("p", {}, `${data.me.name} · ${fmtDateSec(data.me.signedAt)}`))),
+      h("h3", { class: "sub-title" }, "Firmantes"), others);
+    return;
+  }
+
+  const nameInput = h("input", { type: "text", class: "aero-input", autocomplete: "name", placeholder: data.me.name });
+  const consent = h("input", { type: "checkbox" });
+  const btn = h("button", { class: "aero-btn primary", disabled: true }, icon("vista_firewall_1.ico"), "Firmar");
+  const update = () => (btn.disabled = !(consent.checked && nameInput.value.trim()));
+  nameInput.addEventListener("input", update);
+  consent.addEventListener("change", update);
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    const res = await fetch(`/envelopes/sign/${encodeURIComponent(token)}`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ typedName: nameInput.value, consent: consent.checked }),
+    });
+    const out = await res.json();
+    if (!res.ok) { update(); return toast(out.message ?? "No se pudo firmar"); }
+    toast(out.complete ? "Firmado. ¡Eras la última persona: el documento está completo!" : "Firmado");
+    openSignerLink(token);
+  });
+
+  body.replaceChildren(
+    h("p", { class: "lead" }, `Hola, ${data.me.name}. Lee el documento antes de firmar.`),
+    docCard,
+    h("h3", { class: "sub-title" }, "Firmantes"), others,
+    h("div", { class: "sign-box" },
+      h("label", {}, h("span", {}, "Escribe tu nombre completo para firmar"), nameInput),
+      h("label", { class: "check" }, consent, h("span", {}, data.consentText)),
+      h("div", { class: "actions" }, btn),
+      h("p", { class: "note" }, "Se registrará la huella exacta del PDF, tu nombre y la hora, certificada por una autoridad de sellado de tiempo.")));
+}
+
 /* ========================= Historial (solo este navegador) ========================= */
 function loadHistory() {
   try { return JSON.parse(localStorage.getItem("sello.history") ?? "[]"); } catch { return []; }
@@ -441,6 +601,7 @@ $("#btn-verify").addEventListener("click", async () => {
   const { data } = await api("/verify", { file: ver.pdf, fields: { receipt: JSON.stringify(ver.receipt) } });
   updateVerifyBtn();
   const box = $("#verify-result");
+  if (data.type === "envelope") return renderEnvelopeVerdict(box, data);
   if (data.valid) {
     box.replaceChildren(h("div", { class: "verdict" },
       icon("vista_firewall_status_1.ico", "seal"),
@@ -460,6 +621,9 @@ const EVENT_LABELS = {
   verify: ["Verificación", "vista_firewall_1.ico"],
   analyze: ["Análisis con IA", "vista_search_globe.ico"],
   anchor: ["Anclaje", "clock.png"],
+  envelope_create: ["Sobre creado", "mail.png"],
+  envelope_sign: ["Firma en sobre", "vista_collab.ico"],
+  envelope_complete: ["Sobre completo", "vista_firewall_status_1.ico"],
 };
 const CHAIN_FAILURES = {
   linea_ilegible: "una línea está dañada",
@@ -478,6 +642,9 @@ function eventDetail(e) {
     case "verify": return `${d.result === "valido" ? "✓ íntegro" : `✗ ${d.result}`} · sello: ${d.timestamp ?? "—"}`;
     case "analyze": return `${d.status === "ok" ? "✓" : "⚠"} ${d.status} · ${d.model ?? ""}`;
     case "anchor": return `Hasta #${d.headSeq} sellado por ${tsaHost(d.tsa)}`;
+    case "envelope_create": return `${d.fileName} · ${d.signers} firmantes`;
+    case "envelope_sign": return `${d.signer} · ${d.tsa ? "con sello" : "sin sello"}`;
+    case "envelope_complete": return `Sobre ${String(d.envelopeId).slice(0, 8)}… cerrado`;
     case "service_start": return `Clave ${String(d.kid).slice(0, 8)}… · IA ${d.ai ?? "—"}`;
     default: return "";
   }
@@ -553,6 +720,34 @@ $("#audit-proof-file").addEventListener("change", async (e) => {
     h("div", {}, h("h3", {}, msg[0]), h("p", { class: "muted" }, `Prueba del ${fmtDateSec(proof.timestamp?.genTime ?? "")}`))));
 });
 
+const ENVELOPE_REASONS = {
+  documento_modificado: ["El documento ha sido modificado", "El PDF no coincide con el que firmaron."],
+  firma_invalida: ["El recibo conjunto ha sido alterado", "Se ha cambiado algo del sobre (firmantes, fechas o huella)."],
+  atestacion_invalida: ["Una firma no es válida", "La firma de una persona ha sido alterada o pertenece a otro documento."],
+  clave_desconocida: ["Clave desconocida", "El sobre se firmó con una clave que este servidor no conoce."],
+  recibo_mal_formado: ["Recibo no válido", "El archivo no tiene el formato de un recibo conjunto."],
+};
+
+function renderEnvelopeVerdict(box, data) {
+  if (!data.valid) {
+    const [title, text] = ENVELOPE_REASONS[data.reason] ?? ["No se pudo verificar", ""];
+    box.replaceChildren(h("div", { class: "verdict invalid" }, icon("vista_firewall_status_3.ico", "seal"),
+      h("div", {}, h("h3", {}, title), h("p", {}, text), data.signer && h("p", { class: "muted" }, `Firmante afectado: ${data.signer}`))));
+    return;
+  }
+  box.replaceChildren(h("div", { class: "verdict" }, icon("vista_firewall_status_1.ico", "seal"),
+    h("div", {},
+      h("h3", {}, `Íntegro y firmado por ${data.signers.length} personas`),
+      h("ul", { class: "env-signers" }, data.signers.map((s) =>
+        h("li", {}, h("span", { class: "dot on" }),
+          h("span", {}, s.name, h("small", {}, ` · ${s.email}`)),
+          timestampRow({}, s.timestamp)))),
+      h("dl", { class: "kv", style: "margin-top:8px" },
+        h("dt", {}, "Documento"), h("dd", {}, data.fileName),
+        h("dt", {}, "Completado"), h("dd", {}, fmtDate(data.completedAt)),
+        h("dt", {}, "Sello del sobre"), h("dd", {}, timestampRow({}, data.timestamp))))));
+}
+
 /* ========================= Claves ========================= */
 async function loadKeys() {
   const { data } = await api("/keys", { method: "GET" });
@@ -621,6 +816,15 @@ setInterval(tickClock, 1000);
 setupOpaque();
 renderHistory();
 loadStatus().catch(() => ($("#ai-gadget").textContent = "Servidor no disponible"));
-let initial = "sign";
-try { initial = localStorage.getItem("sello.view") ?? "sign"; } catch {}
-showView(VIEW_NAMES[initial] ? initial : "sign");
+window.addEventListener("hashchange", () => {
+  const m = location.hash.match(/^#firmar=([\w.-]+)$/);
+  if (m) openSignerLink(m[1]);
+});
+const invite = location.hash.match(/^#firmar=([\w.-]+)$/);
+if (invite) {
+  openSignerLink(invite[1]);
+} else {
+  let initial = "sign";
+  try { initial = localStorage.getItem("sello.view") ?? "sign"; } catch {}
+  showView(VIEW_NAMES[initial] && initial !== "signer" ? initial : "sign");
+}

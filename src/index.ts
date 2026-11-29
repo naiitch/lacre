@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { createExtractor } from "./analysis.js";
 import { AuditLog } from "./audit.js";
+import { EnvelopeStore } from "./envelopes.js";
 import { KeyStore } from "./keystore.js";
 import { buildServer } from "./server.js";
 import { createTimestampClient } from "./timestamp.js";
@@ -23,7 +24,9 @@ const timestamps = createTimestampClient();
 // Registro de auditoría encadenado y firmado (solo hashes y metadatos, nunca contenido).
 const audit = new AuditLog(process.env.AUDIT_LOG ?? "audit/audit.log", keys);
 audit.append("service_start", { kid, ai: extractor?.info?.model ?? null });
-const app = buildServer(keys, { logger: true, extractor, timestamps, audit });
+// Sobres para varios firmantes (PDF + estado; los tokens solo se guardan como hash).
+const envelopes = new EnvelopeStore(process.env.ENVELOPES_DIR ?? "envelopes", keys, timestamps);
+const app = buildServer(keys, { logger: true, extractor, timestamps, audit, envelopes });
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "127.0.0.1" });
 app.log.info(`Clave activa: ${kid}`);

@@ -58,6 +58,15 @@ Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba
   - `clockSkew`: la hora del servidor y la de la TSA difieren más de 10 minutos.
 - La verificación de sellos no necesita conexión.
 
+## Varios firmantes (sobres)
+- **Crear:** en *Firmar*, elige un PDF → «Firmar con varias personas» → nombre y email de cada firmante (1–10). Cada uno recibe un enlace propio `/#firmar=<token>`; el secreto va tras `#`, así que no llega a los logs del servidor ni en el Referer.
+- **Firmar:** la persona abre su enlace, ve el PDF y su huella, escribe su nombre (debe coincidir con el de la invitación) y acepta el consentimiento. El servidor emite una **atestación** Ed25519 con su nombre, email, la huella del PDF y la hora, sellada con RFC 3161.
+- **Cerrar:** al firmar la última persona, el sobre se cierra con un **recibo conjunto** firmado que fija todas las atestaciones. Se verifica en *Verificar* como cualquier otro recibo.
+- **Seguimiento:** sección *Sobres* (lista guardada en el navegador de quien los crea): progreso, quién falta, copiar enlaces y descargar el recibo conjunto.
+- **Seguridad:** tokens guardados solo como hash y comparados en tiempo constante; errores iguales para enlaces inexistentes o falsos; cerrojo por sobre para que dos firmas simultáneas no se pisen; antes de cada firma se comprueba que el PDF guardado no ha cambiado.
+- **Límite:** el firmante se identifica por poseer su enlace (firma electrónica simple). No se envían emails: los enlaces se copian y se envían por el medio que prefieras.
+- API: `POST /envelopes`, `GET /envelopes/sign/:token[/pdf]`, `POST /envelopes/sign/:token`, `GET /envelopes/admin/:token[/pdf]`.
+
 ## Registro de auditoría
 - `audit/audit.log` (`AUDIT_LOG`): una entrada JSON por línea para cada inicio, análisis, firma, verificación y anclaje.
 - Cada entrada lleva el hash de la anterior y se firma con la clave Ed25519 activa (con su `kid`, así sobrevive a rotaciones). Modificar, borrar, insertar o reordenar entradas rompe la cadena; reescribirla entera exige la clave privada.
@@ -66,4 +75,4 @@ Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba
 - API: `GET /audit?limit=50`, `GET /audit/verify`, `POST /audit/anchor`, `POST /audit/check-proof`. En la interfaz, sección **Auditoría**.
 
 ## Pendiente
-OCR para PDFs escaneados, varios firmantes, KMS/Vault, anclajes automáticos periódicos.
+OCR para PDFs escaneados, KMS/Vault, anclajes automáticos periódicos, envío de invitaciones por email.

@@ -18,7 +18,15 @@ import { canonicalize } from "./canonical.js";
 import type { KeyStore } from "./keystore.js";
 import type { Timestamp, TimestampService } from "./timestamp.js";
 
-export type AuditEvent = "service_start" | "sign" | "verify" | "analyze" | "anchor";
+export type AuditEvent =
+  | "service_start"
+  | "sign"
+  | "verify"
+  | "analyze"
+  | "anchor"
+  | "envelope_create"
+  | "envelope_sign"
+  | "envelope_complete";
 export type AuditData = Record<string, string | number | boolean | null>;
 
 interface Unsigned {

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <title>Sello · Firma de documentos</title>
   <link rel="icon" href="assets/icons/vista_firewall_1.ico">
   <link rel="stylesheet" href="styles.css">
@@ -37,6 +38,9 @@
             <span class="nav-title">Documentos</span>
             <button class="nav-item is-active" data-view="sign" aria-current="page">
               <img src="assets/icons/notes.png" alt=""> Firmar
+            </button>
+            <button class="nav-item" data-view="envelopes">
+              <img src="assets/icons/vista_collab.ico" alt=""> Sobres
             </button>
             <button class="nav-item" data-view="verify">
               <img src="assets/icons/vista_firewall_1.ico" alt=""> Verificar
@@ -92,6 +96,33 @@
                   <img src="assets/icons/vista_search_globe.ico" alt=""> Analizar con IA
                 </button>
                 <button class="aero-btn" id="btn-sign-direct">Firmar sin analizar</button>
+                <button class="aero-btn" id="btn-envelope"><img src="assets/icons/vista_collab.ico" alt=""> Firmar con varias personas</button>
+              </div>
+            </div>
+
+            <!-- Sobre: varios firmantes -->
+            <div class="stage" data-stage="envelope" hidden>
+              <h3 class="sub-title">¿Quién tiene que firmar?</h3>
+              <p class="lead">Cada persona recibirá un enlace propio. Puedes incluirte a ti. Los enlaces solo se muestran ahora y aquí.</p>
+              <div id="signer-rows" class="signer-rows"></div>
+              <div class="actions">
+                <button class="aero-btn" id="btn-add-signer">+ Añadir firmante</button>
+                <button class="aero-btn primary" id="btn-create-envelope"><img src="assets/icons/mail.png" alt=""> Crear sobre</button>
+                <button class="link-btn" id="btn-envelope-cancel">Cancelar</button>
+              </div>
+            </div>
+            <div class="stage" data-stage="envelope-done" hidden>
+              <div class="receipt">
+                <img class="seal" src="assets/icons/vista_collab.ico" alt="">
+                <div>
+                  <h3>Sobre creado</h3>
+                  <p>Envía a cada persona su enlace (por email, chat…). Cuando firmen todos, el recibo conjunto aparecerá en <em>Sobres</em>.</p>
+                </div>
+              </div>
+              <ul id="envelope-links" class="link-list"></ul>
+              <div class="actions">
+                <button class="aero-btn primary" id="btn-go-envelopes">Ver seguimiento</button>
+                <button class="aero-btn" id="btn-restart-envelope">Firmar otro</button>
               </div>
             </div>
 
@@ -155,6 +186,19 @@
               </button>
             </div>
             <div id="verify-result" aria-live="polite"></div>
+          </section>
+
+          <!-- ================= SOBRES ================= -->
+          <section class="view" data-view="envelopes" aria-labelledby="envelopes-h" hidden>
+            <h2 id="envelopes-h" class="view-title">Sobres</h2>
+            <p class="lead">Documentos que firman varias personas. Esta lista se guarda solo en este navegador.</p>
+            <div id="envelope-list"></div>
+          </section>
+
+          <!-- ================= FIRMANTE (enlace de invitación) ================= -->
+          <section class="view" data-view="signer" aria-labelledby="signer-h" hidden>
+            <h2 id="signer-h" class="view-title">Te han pedido que firmes</h2>
+            <div id="signer-body"></div>
           </section>
 
           <!-- ================= AUDITORÍA ================= -->

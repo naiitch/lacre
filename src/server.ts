@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import multipart from "@fastify/multipart";
 import fastifyStatic from "@fastify/static";
 import { join } from "node:path";
@@ -8,9 +8,12 @@ import type { Extractor } from "./extraction.js";
 import { analyzeDocument } from "./analysis.js";
 import type { Timestamp, TimestampService } from "./timestamp.js";
 import type { AnchorProof, AuditLog } from "./audit.js";
+import { verifyEnvelope, type EnvelopeStore, type SignerInput } from "./envelopes.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_CLOCK_SKEW_MS = 10 * 60_000;
+// Un recibo conjunto lleva un sello RFC 3161 (~8 KB) por firmante más el del sobre.
+const MAX_FIELD_BYTES = 256 * 1024;
 const PDF_MAGIC = Buffer.from("%PDF-");
 
 interface UploadParts {
@@ -27,6 +30,8 @@ async function readUpload(req: FastifyRequest): Promise<UploadParts> {
       const data = await part.toBuffer(); // lanza si supera fileSize
       out.file = { data, name: sanitizeName(part.filename) };
     } else {
+      // Si un campo supera fieldSize, busboy lo corta en silencio: mejor fallar claro.
+      if (part.valueTruncated) throw httpError(413, `El campo '${part.fieldname}' es demasiado grande`);
       out.fields[part.fieldname] = String(part.value);
     }
   }
@@ -50,12 +55,18 @@ function assertPdf(data: Buffer) {
 
 export function buildServer(
   keys: KeyStore,
-  opts: { logger?: boolean; extractor?: Extractor; timestamps?: TimestampService; audit?: AuditLog } = {},
+  opts: {
+    logger?: boolean;
+    extractor?: Extractor;
+    timestamps?: TimestampService;
+    audit?: AuditLog;
+    envelopes?: EnvelopeStore;
+  } = {},
 ): FastifyInstance {
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: MAX_FILE_BYTES + 64 * 1024 });
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: MAX_FILE_BYTES + MAX_FIELD_BYTES + 64 * 1024 });
 
   app.register(multipart, {
-    limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 5, fieldSize: 16 * 1024 },
+    limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 5, fieldSize: MAX_FIELD_BYTES },
     throwFileSizeLimit: true,
   });
 
@@ -118,6 +129,17 @@ export function buildServer(
     } catch {
       throw httpError(400, "El recibo no es JSON válido");
     }
+    // Recibo conjunto de un sobre (varios firmantes).
+    if ((receipt as { type?: string })?.type === "envelope") {
+      const r = await verifyEnvelope(keys, file.data, receipt, opts.timestamps);
+      opts.audit?.append("verify", {
+        documentHash: sha256Hex(file.data),
+        result: r.valid ? "valido" : r.reason,
+        timestamp: "sobre",
+      });
+      return r;
+    }
+
     const result = verifyDocument(keys, file.data, receipt);
     const timestamp = result.valid ? await checkTimestamp(receipt as Record<string, unknown>) : undefined;
     opts.audit?.append("verify", {
@@ -126,6 +148,54 @@ export function buildServer(
       timestamp: timestamp === undefined ? null : timestamp === null ? "sin_sello" : timestamp.valid ? "valido" : timestamp.reason,
     });
     return result.valid ? { ...result, timestamp } : result;
+  });
+
+  // ---------------- Sobres (varios firmantes) ----------------
+  const envelopes = () => {
+    if (!opts.envelopes) throw httpError(503, "Sobres no configurados");
+    return opts.envelopes;
+  };
+
+  app.post("/envelopes", async (req, reply) => {
+    const { file, fields } = await readUpload(req);
+    if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
+    assertPdf(file.data);
+    let signers: unknown;
+    try {
+      signers = JSON.parse(fields.signers ?? "");
+    } catch {
+      throw httpError(400, "Falta la lista de firmantes (campo 'signers', JSON)");
+    }
+    const created = envelopes().create(file.data, file.name, signers as SignerInput[]);
+    opts.audit?.append("envelope_create", {
+      envelopeId: created.envelopeId,
+      fileName: file.name,
+      documentHash: created.documentHash,
+      signers: created.signers.length,
+    });
+    return reply.code(201).send(created);
+  });
+
+  type TokenParams = { Params: { token: string } };
+  app.get<TokenParams>("/envelopes/admin/:token", async (req) => envelopes().adminView(req.params.token));
+  app.get<TokenParams>("/envelopes/sign/:token", async (req) => envelopes().signerView(req.params.token));
+
+  const sendPdf = (reply: FastifyReply, { data, fileName }: { data: Buffer; fileName: string }) =>
+    reply
+      .header("content-type", "application/pdf")
+      .header("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`)
+      .header("x-content-type-options", "nosniff")
+      .send(data);
+  app.get<TokenParams>("/envelopes/admin/:token/pdf", async (req, reply) => sendPdf(reply, envelopes().pdf(req.params.token, "admin")));
+  app.get<TokenParams>("/envelopes/sign/:token/pdf", async (req, reply) => sendPdf(reply, envelopes().pdf(req.params.token, "signer")));
+
+  app.post<TokenParams & { Body: { typedName?: unknown; consent?: unknown } }>("/envelopes/sign/:token", async (req) => {
+    const typedName = typeof req.body?.typedName === "string" ? req.body.typedName : "";
+    const result = await envelopes().sign(req.params.token, typedName, req.body?.consent === true);
+    const a = result.attestation;
+    opts.audit?.append("envelope_sign", { envelopeId: a.envelopeId, signer: a.signer.email, tsa: a.timestamp?.tsa ?? null });
+    if (result.complete) opts.audit?.append("envelope_complete", { envelopeId: a.envelopeId, documentHash: a.documentHash });
+    return { signedAt: a.signedAt, timestamped: !!a.timestamp, complete: result.complete };
   });
 
   // ---------------- Auditoría ----------------
