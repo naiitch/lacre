@@ -75,19 +75,19 @@ Para escalar el resto del sistema a la nube, cada pieza tiene su equivalente ges
 
 ```mermaid
 flowchart LR
-  UI["Interfaz web<br/>HTML + JS sin framework"] -->|HTTP| API["Servidor<br/>Node.js + Fastify"]
-  API --> AN["Análisis<br/>texto · OCR · IA"]
-  API --> SG["Firma y verificación<br/>Ed25519"]
-  API --> EN["Sobres<br/>varios firmantes"]
-  API --> AU["Registro de auditoría<br/>encadenado"]
-  AN --> AI{{"Ollama (local)<br/>o Claude (nube)"}}
-  SG --> KP{{"Claves<br/>disco cifrado o Vault"}}
-  SG --> TSA{{"Autoridad de sellado<br/>RFC 3161"}}
+  UI["Interfaz web"] -->|HTTP| API["Servidor Node.js"]
+  API --> AN["Análisis: texto, OCR e IA"]
+  API --> SG["Firma y verificación"]
+  API --> EN["Sobres"]
+  API --> AU["Registro de auditoría"]
+  AN --> AI["Ollama local o Claude"]
+  SG --> KP["Claves: disco o Vault"]
+  SG --> TSA["Sellado de tiempo RFC 3161"]
   EN --> SG
-  EN --> MAIL{{"Correo<br/>SMTP o bandeja local"}}
+  EN --> MAIL["Correo"]
   AU --> KP
   AU --> TSA
-  AU --> EXT[("Pruebas fuera<br/>del servidor")]
+  AU --> EXT["Pruebas fuera del servidor"]
 ```
 
 Un solo servicio Node.js con módulos separados por responsabilidad. Cada dependencia externa (IA, claves, sellado, correo) se usa a través de una interfaz propia, de modo que se puede sustituir sin tocar el resto.
