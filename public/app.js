@@ -53,7 +53,7 @@ async function api(path, { file, fields = {}, method = "POST" } = {}) {
 }
 
 /* ========================= Navegación ========================= */
-const VIEW_NAMES = { sign: "Firmar", verify: "Verificar", keys: "Claves", about: "Cómo funciona" };
+const VIEW_NAMES = { sign: "Firmar", verify: "Verificar", audit: "Auditoría", keys: "Claves", about: "Cómo funciona" };
 
 function showView(name) {
   for (const btn of $$(".nav-item")) {
@@ -65,6 +65,7 @@ function showView(name) {
   for (const v of $$(".view")) v.hidden = v.dataset.view !== name;
   $("#crumb").textContent = VIEW_NAMES[name];
   if (name === "keys") loadKeys();
+  if (name === "audit") { loadAudit(); checkAudit(); }
   try { localStorage.setItem("sello.view", name); } catch {}
 }
 for (const btn of $$(".nav-item")) btn.addEventListener("click", () => { showView(btn.dataset.view); $("#main").focus(); });
@@ -450,6 +451,106 @@ $("#btn-verify").addEventListener("click", async () => {
       icon("vista_firewall_status_3.ico", "seal"),
       h("div", {}, h("h3", {}, title), h("p", {}, text))));
   }
+});
+
+/* ========================= Auditoría ========================= */
+const EVENT_LABELS = {
+  service_start: ["Inicio del servicio", "vista_pc_1.ico"],
+  sign: ["Firma", "notes.png"],
+  verify: ["Verificación", "vista_firewall_1.ico"],
+  analyze: ["Análisis con IA", "vista_search_globe.ico"],
+  anchor: ["Anclaje", "clock.png"],
+};
+const CHAIN_FAILURES = {
+  linea_ilegible: "una línea está dañada",
+  secuencia_rota: "falta una entrada o se ha insertado otra",
+  enlace_roto: "una entrada no enlaza con la anterior (orden alterado)",
+  hash_incorrecto: "el contenido de una entrada ha sido modificado",
+  clave_desconocida: "una entrada está firmada con una clave ajena",
+  firma_invalida: "la firma de una entrada no es válida",
+  anclaje_invalido: "un sello de anclaje no corresponde",
+};
+
+function eventDetail(e) {
+  const d = e.data;
+  switch (e.event) {
+    case "sign": return `${d.fileName} · ${d.tsa ? "con sello" : "sin sello"}`;
+    case "verify": return `${d.result === "valido" ? "✓ íntegro" : `✗ ${d.result}`} · sello: ${d.timestamp ?? "—"}`;
+    case "analyze": return `${d.status === "ok" ? "✓" : "⚠"} ${d.status} · ${d.model ?? ""}`;
+    case "anchor": return `Hasta #${d.headSeq} sellado por ${tsaHost(d.tsa)}`;
+    case "service_start": return `Clave ${String(d.kid).slice(0, 8)}… · IA ${d.ai ?? "—"}`;
+    default: return "";
+  }
+}
+
+const fmtShort = (iso) => new Date(iso).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+async function loadAudit() {
+  const { ok, data } = await api("/audit?limit=100", { method: "GET" });
+  if (!ok) return $("#audit-rows").replaceChildren(h("tr", {}, h("td", { colspan: 5 }, data.message ?? "No disponible")));
+  $("#audit-rows").replaceChildren(...data.entries.map((e) => {
+    const [label, ico] = EVENT_LABELS[e.event] ?? [e.event, "vista_info.ico"];
+    return h("tr", {},
+      h("td", { class: "num" }, e.seq),
+      h("td", {}, h("time", { datetime: e.at, title: fmtDateSec(e.at) }, fmtShort(e.at))),
+      h("td", {}, h("span", { class: "evt" }, icon(ico), label)),
+      h("td", {}, eventDetail(e)),
+      h("td", {}, h("code", { title: e.hash }, `${e.hash.slice(0, 10)}…`)));
+  }));
+}
+
+async function checkAudit() {
+  const box = $("#audit-health");
+  box.replaceChildren(h("div", { class: "health" }, h("div", { class: "aero-progress is-indeterminate" }, h("span"))));
+  const { data } = await api("/audit/verify", { method: "GET" });
+  box.replaceChildren(data.valid
+    ? h("div", { class: "verdict" }, icon("vista_firewall_status_1.ico", "seal"),
+        h("div", {}, h("h3", {}, "Cadena íntegra"),
+          h("dl", { class: "kv" },
+            h("dt", {}, "Eventos"), h("dd", {}, data.entries),
+            h("dt", {}, "Anclajes"), h("dd", {}, data.anchors),
+            h("dt", {}, "Último anclaje"), h("dd", {}, data.lastAnchorAt ? fmtDateSec(data.lastAnchorAt) : "nunca: ancla para proteger también el final"),
+            h("dt", {}, "Cabeza"), h("dd", {}, h("code", { title: data.headHash }, short(data.headHash))))))
+    : h("div", { class: "verdict invalid", role: "alert" }, icon("vista_firewall_status_3.ico", "seal"),
+        h("div", {}, h("h3", {}, `Cadena rota en la entrada #${data.brokenAt}`),
+          h("p", {}, `Motivo: ${CHAIN_FAILURES[data.reason] ?? data.reason}. El registro ha sido manipulado o dañado a partir de ese punto.`))));
+}
+
+$("#btn-audit-verify").addEventListener("click", checkAudit);
+
+$("#btn-audit-anchor").addEventListener("click", async () => {
+  const btn = $("#btn-audit-anchor");
+  btn.disabled = true;
+  const res = await fetch("/audit/anchor", { method: "POST" });
+  const ok = res.ok;
+  const data = await res.json().catch(() => ({}));
+  btn.disabled = false;
+  if (!ok) return toast(data.message ?? "No se pudo anclar");
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: `anclaje-${data.seq}.json` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast(`Anclado hasta la entrada #${data.seq}. Prueba descargada.`);
+  loadAudit();
+  checkAudit();
+});
+
+$("#audit-proof-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  let proof;
+  try { proof = JSON.parse(await file.text()); } catch { return toast("La prueba no es un JSON válido"); }
+  const res = await fetch("/audit/check-proof", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(proof) });
+  const data = await res.json();
+  const msg = {
+    presente: ["✓ La entrada anclada sigue en el registro", "verdict"],
+    ausente: [`✗ La entrada #${proof.seq} ya no existe: han borrado el final del registro`, "verdict invalid"],
+    distinta: [`✗ La entrada #${proof.seq} ha cambiado desde que se ancló`, "verdict invalid"],
+  }[data.status] ?? [data.message ?? "Prueba no válida", "verdict invalid"];
+  $("#audit-health").replaceChildren(h("div", { class: msg[1] },
+    icon(msg[1] === "verdict" ? "vista_firewall_status_1.ico" : "vista_firewall_status_3.ico", "seal"),
+    h("div", {}, h("h3", {}, msg[0]), h("p", { class: "muted" }, `Prueba del ${fmtDateSec(proof.timestamp?.genTime ?? "")}`))));
 });
 
 /* ========================= Claves ========================= */

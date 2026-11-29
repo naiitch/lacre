@@ -413,6 +413,30 @@ code { font-family: Consolas, "Cascadia Mono", monospace; }
 .ts.ok { color: var(--green-dark); } .ts.warn { color: #8a5a00; } .ts.bad { color: var(--red); }
 .ts.none { font-weight: 400; color: var(--muted); }
 
+/* Auditoría */
+#audit-health { margin-bottom: 4px; }
+.health { padding: 18px; border-radius: 14px; background: rgba(255,255,255,.85); }
+label.aero-btn { cursor: pointer; }
+.table-wrap {
+  margin-top: 16px; overflow-x: auto; border-radius: var(--radius);
+  background: rgba(255,255,255,.94); border: 1px solid rgba(0,40,70,.18);
+}
+.audit-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.audit-table th {
+  position: sticky; top: 0; padding: 6px 10px; text-align: left; font-weight: 400; color: #1f3444;
+  background: linear-gradient(180deg, #fdfeff, #e9f1f7 50%, #dce8f1 51%, #e7f0f6);
+  border-bottom: 1px solid #a9bfd0; border-right: 1px solid #d5e1ea;
+}
+.audit-table td { padding: 5px 10px; border-bottom: 1px solid rgba(0,40,70,.07); vertical-align: middle; }
+.audit-table tbody tr:nth-child(even) { background: rgba(230,240,248,.45); }
+.audit-table tbody tr:hover { background: linear-gradient(180deg, #f2f9fe, #dcefff); outline: 1px solid #7da2ce; }
+.audit-table .num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.audit-table time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.audit-table td:nth-child(4) { min-width: 200px; }
+.evt { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.evt img { width: 18px; height: 18px; }
+.audit-table code { color: #2b6a3a; }
+
 /* Claves */
 .keycard {
   display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;

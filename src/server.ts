@@ -7,6 +7,7 @@ import { sha256Hex, signDocument, verifyDocument } from "./signing.js";
 import type { Extractor } from "./extraction.js";
 import { analyzeDocument } from "./analysis.js";
 import type { Timestamp, TimestampService } from "./timestamp.js";
+import type { AnchorProof, AuditLog } from "./audit.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_CLOCK_SKEW_MS = 10 * 60_000;
@@ -49,7 +50,7 @@ function assertPdf(data: Buffer) {
 
 export function buildServer(
   keys: KeyStore,
-  opts: { logger?: boolean; extractor?: Extractor; timestamps?: TimestampService } = {},
+  opts: { logger?: boolean; extractor?: Extractor; timestamps?: TimestampService; audit?: AuditLog } = {},
 ): FastifyInstance {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: MAX_FILE_BYTES + 64 * 1024 });
 
@@ -81,6 +82,13 @@ export function buildServer(
     // Sello de tiempo externo sobre la firma. Si ninguna TSA responde, el recibo sale
     // sin sello (válido, pero la fecha solo la acredita este servidor).
     const timestamp = await opts.timestamps?.stamp(receipt.signature);
+    opts.audit?.append("sign", {
+      fileName: receipt.fileName,
+      documentHash: receipt.documentHash,
+      size: receipt.size,
+      kid: receipt.kid,
+      tsa: timestamp?.tsa ?? null,
+    });
     return reply.code(201).send(timestamp ? { ...receipt, timestamp } : receipt);
   });
 
@@ -91,6 +99,11 @@ export function buildServer(
     if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
     assertPdf(file.data);
     const result = await analyzeDocument(opts.extractor, file.data);
+    opts.audit?.append("analyze", {
+      documentHash: sha256Hex(file.data),
+      status: result.status === "ok" ? "ok" : result.reason,
+      model: result.status === "ok" ? result.model : (opts.extractor.info?.model ?? null),
+    });
     // 422 = el análisis no es fiable y requiere revisión manual; el documento puede firmarse igualmente.
     return reply.code(result.status === "ok" ? 200 : 422).send({ ...result, documentHash: sha256Hex(file.data) });
   });
@@ -106,8 +119,41 @@ export function buildServer(
       throw httpError(400, "El recibo no es JSON válido");
     }
     const result = verifyDocument(keys, file.data, receipt);
-    if (!result.valid) return result;
-    return { ...result, timestamp: await checkTimestamp(receipt as Record<string, unknown>) };
+    const timestamp = result.valid ? await checkTimestamp(receipt as Record<string, unknown>) : undefined;
+    opts.audit?.append("verify", {
+      documentHash: sha256Hex(file.data),
+      result: result.valid ? "valido" : result.reason,
+      timestamp: timestamp === undefined ? null : timestamp === null ? "sin_sello" : timestamp.valid ? "valido" : timestamp.reason,
+    });
+    return result.valid ? { ...result, timestamp } : result;
+  });
+
+  // ---------------- Auditoría ----------------
+  app.get<{ Querystring: { limit?: string } }>("/audit", async (req) => {
+    if (!opts.audit) throw httpError(503, "Auditoría no configurada");
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit ?? 50) || 50));
+    return { entries: opts.audit.tail(limit) };
+  });
+
+  app.get("/audit/verify", async () => {
+    if (!opts.audit) throw httpError(503, "Auditoría no configurada");
+    return opts.audit.verify(opts.timestamps);
+  });
+
+  /** Sella la cabeza del log. Devuelve la prueba para guardarla fuera del servidor. */
+  app.post("/audit/anchor", async (_req, reply) => {
+    if (!opts.audit || !opts.timestamps) throw httpError(503, "Auditoría o sellado no configurados");
+    const proof = await opts.audit.anchor(opts.timestamps);
+    if (!proof) throw httpError(502, "Ninguna autoridad de sellado respondió (o el registro está vacío)");
+    return reply.code(201).send(proof);
+  });
+
+  /** Comprueba una prueba de anclaje guardada: delata si se han borrado entradas del final. */
+  app.post<{ Body: AnchorProof }>("/audit/check-proof", async (req) => {
+    if (!opts.audit) throw httpError(503, "Auditoría no configurada");
+    const p = req.body;
+    if (!p || typeof p.seq !== "number" || typeof p.headHash !== "string") throw httpError(400, "Prueba no válida");
+    return { status: opts.audit.checkProof(p) };
   });
 
   /** null = el recibo no trae sello. Avisa si la hora de la TSA y la del servidor difieren mucho. */

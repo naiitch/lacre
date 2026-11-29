@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { createExtractor } from "./analysis.js";
+import { AuditLog } from "./audit.js";
 import { KeyStore } from "./keystore.js";
 import { buildServer } from "./server.js";
 import { createTimestampClient } from "./timestamp.js";
@@ -19,7 +20,10 @@ const kid = keys.init();
 const extractor = createExtractor();
 // Sellado de tiempo RFC 3161 (DigiCert y FreeTSA por defecto; TSA_URLS=off lo desactiva).
 const timestamps = createTimestampClient();
-const app = buildServer(keys, { logger: true, extractor, timestamps });
+// Registro de auditoría encadenado y firmado (solo hashes y metadatos, nunca contenido).
+const audit = new AuditLog(process.env.AUDIT_LOG ?? "audit/audit.log", keys);
+audit.append("service_start", { kid, ai: extractor?.info?.model ?? null });
+const app = buildServer(keys, { logger: true, extractor, timestamps, audit });
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "127.0.0.1" });
 app.log.info(`Clave activa: ${kid}`);

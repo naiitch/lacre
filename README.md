@@ -58,5 +58,12 @@ Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba
   - `clockSkew`: la hora del servidor y la de la TSA difieren más de 10 minutos.
 - La verificación de sellos no necesita conexión.
 
-## Pendiente (fase 2)
-OCR para PDFs escaneados, varios firmantes, KMS/Vault, log de auditoría encadenado.
+## Registro de auditoría
+- `audit/audit.log` (`AUDIT_LOG`): una entrada JSON por línea para cada inicio, análisis, firma, verificación y anclaje.
+- Cada entrada lleva el hash de la anterior y se firma con la clave Ed25519 activa (con su `kid`, así sobrevive a rotaciones). Modificar, borrar, insertar o reordenar entradas rompe la cadena; reescribirla entera exige la clave privada.
+- **Anclajes:** `POST /audit/anchor` sella la cabeza con la TSA y devuelve una prueba. Guárdala fuera del servidor: es lo único que delata que alguien borró el final del registro (`POST /audit/check-proof`).
+- Privacidad: solo hashes, nombres de archivo, `kid`s y resultados. Nunca contenido del documento ni datos de quien usa la web.
+- API: `GET /audit?limit=50`, `GET /audit/verify`, `POST /audit/anchor`, `POST /audit/check-proof`. En la interfaz, sección **Auditoría**.
+
+## Pendiente
+OCR para PDFs escaneados, varios firmantes, KMS/Vault, anclajes automáticos periódicos.
