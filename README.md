@@ -11,6 +11,8 @@ npm run dev
 
 Abre http://localhost:3000 para usar la interfaz.
 
+[![CI](https://github.com/naiitch/firma-docs/actions/workflows/ci.yml/badge.svg)](https://github.com/naiitch/firma-docs/actions/workflows/ci.yml) En cada push, GitHub Actions comprueba los tipos, pasa los tests (sin red) y busca secretos con gitleaks.
+
 ## Interfaz
 Estilo Aero (Vista / Frutiger Aero), heredado de archivo-aero: ventana de cristal, navegación lateral, gadgets de reloj, IA activa e historial.
 - **Firmar:** elegir PDF (la huella SHA-256 se calcula en el navegador) → análisis con IA → confirmar lectura → recibo descargable.
@@ -41,6 +43,7 @@ Motivos de fallo al verificar: `recibo_mal_formado`, `version_no_soportada`, `cl
 - El texto que parezca una instrucción para la IA (incluido texto oculto) se devuelve en `suspiciousContent`.
 - Si la salida no valida tras un reintento, o el documento es demasiado largo para el modelo local → `needs_review`. Nunca se trunca en silencio.
 - El análisis **no se firma**: es ayuda para revisar. Lo que se firma son los bytes del documento.
+- **PDF escaneados (OCR):** si el PDF apenas tiene texto, cada página se renderiza y se reconoce con **Tesseract** (tesseract.js, local: el documento no sale del equipo). La primera vez se descarga el modelo de español (~20 MB) a `.cache/tesseract`. Si el PDF tiene texto, no se hace OCR, para seguir detectando texto oculto. La interfaz marca los escaneados con su confianza, y la comprobación de citas tolera errores sueltos de reconocimiento (una letra por cada 5, el 85 % de las palabras en orden) sin aceptar citas inventadas. Configuración: `OCR_*` en `.env.example`. Probar: `npm run sample:scanned` y `npm run analyze -- samples/contrato-escaneado.pdf`.
 
 Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba.pdf`.
 
@@ -82,4 +85,4 @@ Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba
 - API: `GET /audit?limit=50`, `GET /audit/verify`, `POST /audit/anchor`, `POST /audit/check-proof`. En la interfaz, sección **Auditoría**.
 
 ## Pendiente
-OCR para PDFs escaneados, verificación de identidad del firmante (código por email/SMS).
+Verificación de identidad del firmante (código por email/SMS).

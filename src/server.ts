@@ -10,6 +10,7 @@ import type { Timestamp, TimestampService } from "./timestamp.js";
 import type { AnchorProof, AuditLog } from "./audit.js";
 import type { AutoAnchor } from "./auto-anchor.js";
 import { completedEmail, inviteEmail, type Mailer } from "./mail.js";
+import type { DocumentTextReader } from "./ocr.js";
 import { verifyEnvelope, type EnvelopeStore, type SignerInput } from "./envelopes.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -70,6 +71,8 @@ export function buildServer(
     envelopes?: EnvelopeStore;
     autoAnchor?: AutoAnchor;
     mailer?: Mailer;
+    /** Lector de texto con OCR para escaneados (compartido con el extractor). */
+    textReader?: DocumentTextReader;
     /** URL pública para los enlaces de los correos. Nunca se toma de la cabecera Host. */
     appUrl?: string;
   } = {},
@@ -125,7 +128,7 @@ export function buildServer(
     const { file } = await readUpload(req);
     if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
     assertPdf(file.data);
-    const result = await analyzeDocument(opts.extractor, file.data);
+    const result = await analyzeDocument(opts.extractor, file.data, opts.textReader);
     await opts.audit?.append("analyze", {
       documentHash: sha256Hex(file.data),
       status: result.status === "ok" ? "ok" : result.reason,

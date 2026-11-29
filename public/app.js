@@ -293,7 +293,19 @@ function renderAnalysis({ status, data }) {
     h("div", { class: "meta" },
       h("span", { class: "chip" }, a.documentType),
       h("span", { class: `chip ${state.ai?.local ? "local" : "cloud"}` }, state.ai?.local ? "🔒 analizado en local" : "☁ analizado en la nube"),
-      h("span", { class: "chip" }, data.model))));
+      h("span", { class: "chip" }, data.model),
+      data.text?.source === "ocr" && h("span", { class: "chip ocr", title: "El PDF es una imagen escaneada: el texto se ha reconocido con OCR en este equipo" },
+        `🔍 escaneado · OCR ${data.text.confidence ?? "?"} %`))));
+  if (data.text?.skippedPages) {
+    nodes.splice(nodes.length - 1, 0, h("div", { class: "alert" }, icon("vista_info.ico"),
+      h("div", {}, h("h3", {}, `${data.text.skippedPages} página(s) sin analizar`),
+        h("p", {}, "El documento supera el máximo de páginas para OCR (OCR_MAX_PAGES). Revisa esas páginas a mano."))));
+  }
+  if (data.text?.source === "ocr" && (data.text.confidence ?? 100) < 70) {
+    nodes.splice(nodes.length - 1, 0, h("div", { class: "alert" }, icon("vista_warning.ico"),
+      h("div", {}, h("h3", {}, "Escaneado de baja calidad"),
+        h("p", {}, `El OCR solo ha reconocido el texto con un ${data.text.confidence} % de confianza: los datos extraídos pueden tener errores.`))));
+  }
 
   const risks = [...a.risks].sort((x, y) => ["alta", "media", "baja"].indexOf(x.severity) - ["alta", "media", "baja"].indexOf(y.severity));
   if (risks.length) {

@@ -329,6 +329,7 @@ code { font-family: Consolas, "Cascadia Mono", monospace; }
 }
 .chip.local { background: #e2f8e5; color: var(--green-dark); }
 .chip.cloud { background: #e7efff; color: #1b4fa8; }
+.chip.ocr { background: #fff3d6; color: #7a5200; }
 
 .alert {
   display: flex; gap: 12px; padding: 12px 14px; margin-bottom: 14px; border-radius: var(--radius);

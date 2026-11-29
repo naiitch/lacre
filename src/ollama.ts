@@ -31,6 +31,11 @@ export class OllamaExtractor implements Extractor {
     private readonly fetchImpl: typeof fetch = fetch,
     // CPU sin GPU puede tardar muchos minutos; en un equipo potente se puede bajar.
     private readonly timeoutMs = Number(process.env.OLLAMA_TIMEOUT_MIN ?? 20) * 60_000,
+    // Lector de texto: con OCR para escaneados (ver ocr.ts); por defecto, solo la capa de texto.
+    private readonly readText: (pdf: Buffer) => Promise<{ text: string; source: "pdf" | "ocr" }> = async (pdf) => ({
+      text: await extractPdfText(pdf),
+      source: "pdf",
+    }),
   ) {}
 
   get info() {
@@ -38,9 +43,13 @@ export class OllamaExtractor implements Extractor {
   }
 
   async extract(pdf: Buffer): Promise<ExtractionResult> {
-    const text = await extractPdfText(pdf);
+    const { text, source } = await this.readText(pdf);
     if (!text.trim()) {
-      return { status: "needs_review", reason: "invalid_output", detail: "El PDF no tiene texto (¿escaneado?)" };
+      return {
+        status: "needs_review",
+        reason: "invalid_output",
+        detail: source === "ocr" ? "El OCR no ha reconocido texto en el documento" : "El PDF no tiene texto (¿escaneado?)",
+      };
     }
     if (contextSizeFor(text) === 32768 && text.length / 3 > 32768 - PROMPT_OVERHEAD_TOKENS - MAX_OUTPUT_TOKENS) {
       // No truncamos en silencio: un análisis de medio contrato es peor que ninguno.
@@ -66,7 +75,7 @@ export class OllamaExtractor implements Extractor {
               { role: "system", content: SYSTEM },
               {
                 role: "user",
-                content: `Analiza este documento siguiendo las reglas. Texto del documento entre las marcas:\n<<<DOCUMENTO\n${text}\nDOCUMENTO>>>`,
+                content: `Analiza este documento siguiendo las reglas.${source === "ocr" ? " El texto viene de un OCR de un documento escaneado: puede tener pequeños errores de reconocimiento; cita tal cual aparece." : ""} Texto del documento entre las marcas:\n<<<DOCUMENTO\n${text}\nDOCUMENTO>>>`,
               },
             ],
           }),

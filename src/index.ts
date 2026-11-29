@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { KeyStore, type KeyProvider } from "./keystore.js";
 import { VaultKeyStore } from "./vault-keystore.js";
 import { createMailer } from "./mail.js";
+import { DocumentTextReader, ocrConfig } from "./ocr.js";
 import { buildServer } from "./server.js";
 import { createTimestampClient } from "./timestamp.js";
 
@@ -38,7 +39,9 @@ if (process.env.VAULT_ADDR) {
 }
 
 // Extracción con IA: Ollama local por defecto; EXTRACTOR=claude para usar la API de pago.
-const extractor = createExtractor();
+// Texto de los documentos, con OCR local para los escaneados.
+const textReader = new DocumentTextReader(ocrConfig());
+const extractor = createExtractor(process.env, textReader);
 // Sellado de tiempo RFC 3161 (DigiCert y FreeTSA por defecto; TSA_URLS=off lo desactiva).
 const timestamps = createTimestampClient();
 // Registro de auditoría encadenado y firmado (solo hashes y metadatos, nunca contenido).
@@ -55,7 +58,7 @@ const mailer = createMailer();
 const port = Number(process.env.PORT ?? 3000);
 const appUrl = process.env.APP_URL ?? `http://localhost:${port}`;
 
-const app = buildServer(keys, { logger: true, extractor, timestamps, audit, envelopes, autoAnchor, mailer, appUrl });
+const app = buildServer(keys, { logger: true, extractor, timestamps, audit, envelopes, autoAnchor, mailer, appUrl, textReader });
 await app.listen({ port, host: "127.0.0.1" });
 app.log.info(`Clave activa: ${kid} (${process.env.VAULT_ADDR ? `Vault ${process.env.VAULT_ADDR}` : "local, cifrada en disco"})`);
 app.log.info(mailer.mode === "smtp" ? `Correo: SMTP ${process.env.SMTP_HOST}` : "Correo: modo bandeja local (outbox/), no se envía nada");
