@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import multipart from "@fastify/multipart";
 import fastifyStatic from "@fastify/static";
 import { join } from "node:path";
-import type { KeyStore } from "./keystore.js";
+import type { KeyProvider } from "./keystore.js";
 import { sha256Hex, signDocument, verifyDocument } from "./signing.js";
 import type { Extractor } from "./extraction.js";
 import { analyzeDocument } from "./analysis.js";
@@ -44,6 +44,11 @@ function sanitizeName(name: string): string {
   return (name || "documento.pdf").replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(0, 200);
 }
 
+/** /envelopes/sign/<id>.<secreto>/pdf → /envelopes/sign/<id>.***\/pdf (el id no es secreto). */
+export function redactUrl(url: string): string {
+  return url.replace(/(\/envelopes\/(?:sign|admin)\/)([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+/g, "$1$2.***");
+}
+
 function httpError(statusCode: number, message: string) {
   return Object.assign(new Error(message), { statusCode });
 }
@@ -56,7 +61,7 @@ function assertPdf(data: Buffer) {
 }
 
 export function buildServer(
-  keys: KeyStore,
+  keys: KeyProvider,
   opts: {
     logger?: boolean;
     extractor?: Extractor;
@@ -69,7 +74,11 @@ export function buildServer(
     appUrl?: string;
   } = {},
 ): FastifyInstance {
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: MAX_FILE_BYTES + MAX_FIELD_BYTES + 64 * 1024 });
+  const app = Fastify({
+    // Los tokens de los sobres van en la ruta: nunca deben acabar en los logs.
+    logger: opts.logger ? { serializers: { req: (req) => ({ method: req.method, url: redactUrl(req.url) }) } } : false,
+    bodyLimit: MAX_FILE_BYTES + MAX_FIELD_BYTES + 64 * 1024,
+  });
 
   app.register(multipart, {
     limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 5, fieldSize: MAX_FIELD_BYTES },
@@ -85,7 +94,7 @@ export function buildServer(
   app.get("/status", async () => ({
     ai: opts.extractor?.info ?? (opts.extractor ? { provider: "custom", model: "?", local: true } : null),
     mail: opts.mailer ? opts.mailer.mode : null,
-    activeKid: keys.getActive().kid,
+    activeKid: keys.activeKid,
     maxFileBytes: MAX_FILE_BYTES,
   }));
 
@@ -96,11 +105,11 @@ export function buildServer(
     const { file } = await readUpload(req);
     if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
     assertPdf(file.data);
-    const receipt = signDocument(keys, file.data, file.name);
+    const receipt = await signDocument(keys, file.data, file.name);
     // Sello de tiempo externo sobre la firma. Si ninguna TSA responde, el recibo sale
     // sin sello (válido, pero la fecha solo la acredita este servidor).
     const timestamp = await opts.timestamps?.stamp(receipt.signature);
-    opts.audit?.append("sign", {
+    await opts.audit?.append("sign", {
       fileName: receipt.fileName,
       documentHash: receipt.documentHash,
       size: receipt.size,
@@ -117,7 +126,7 @@ export function buildServer(
     if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
     assertPdf(file.data);
     const result = await analyzeDocument(opts.extractor, file.data);
-    opts.audit?.append("analyze", {
+    await opts.audit?.append("analyze", {
       documentHash: sha256Hex(file.data),
       status: result.status === "ok" ? "ok" : result.reason,
       model: result.status === "ok" ? result.model : (opts.extractor.info?.model ?? null),
@@ -139,7 +148,7 @@ export function buildServer(
     // Recibo conjunto de un sobre (varios firmantes).
     if ((receipt as { type?: string })?.type === "envelope") {
       const r = await verifyEnvelope(keys, file.data, receipt, opts.timestamps);
-      opts.audit?.append("verify", {
+      await opts.audit?.append("verify", {
         documentHash: sha256Hex(file.data),
         result: r.valid ? "valido" : r.reason,
         timestamp: "sobre",
@@ -149,7 +158,7 @@ export function buildServer(
 
     const result = verifyDocument(keys, file.data, receipt);
     const timestamp = result.valid ? await checkTimestamp(receipt as Record<string, unknown>) : undefined;
-    opts.audit?.append("verify", {
+    await opts.audit?.append("verify", {
       documentHash: sha256Hex(file.data),
       result: result.valid ? "valido" : result.reason,
       timestamp: timestamp === undefined ? null : timestamp === null ? "sin_sello" : timestamp.valid ? "valido" : timestamp.reason,
@@ -176,7 +185,7 @@ export function buildServer(
     }
     const message = (fields.message ?? "").trim().slice(0, 1000) || undefined;
     const created = envelopes().create(file.data, file.name, signers as SignerInput[], { notifyEmail: fields.notifyEmail });
-    opts.audit?.append("envelope_create", {
+    await opts.audit?.append("envelope_create", {
       envelopeId: created.envelopeId,
       fileName: file.name,
       documentHash: created.documentHash,
@@ -230,12 +239,14 @@ export function buildServer(
         }),
       ),
     );
-    return to.map((s, i) => {
+    const out: Delivery[] = [];
+    for (const [i, s] of to.entries()) {
       const r = results[i]!;
       const ok = r.status === "fulfilled";
-      opts.audit?.append("envelope_invite", { envelopeId, to: s.email, ok, reminder });
-      return ok ? { email: s.email, sent: true } : { email: s.email, sent: false, error: String((r as PromiseRejectedResult).reason?.message ?? r) };
-    });
+      await opts.audit?.append("envelope_invite", { envelopeId, to: s.email, ok, reminder });
+      out.push(ok ? { email: s.email, sent: true } : { email: s.email, sent: false, error: String((r as PromiseRejectedResult).reason?.message ?? r) });
+    }
+    return out;
   }
 
   type TokenParams = { Params: { token: string } };
@@ -255,8 +266,8 @@ export function buildServer(
     const typedName = typeof req.body?.typedName === "string" ? req.body.typedName : "";
     const result = await envelopes().sign(req.params.token, typedName, req.body?.consent === true);
     const a = result.attestation;
-    opts.audit?.append("envelope_sign", { envelopeId: a.envelopeId, signer: a.signer.email, tsa: a.timestamp?.tsa ?? null });
-    if (result.complete) opts.audit?.append("envelope_complete", { envelopeId: a.envelopeId, documentHash: a.documentHash });
+    await opts.audit?.append("envelope_sign", { envelopeId: a.envelopeId, signer: a.signer.email, tsa: a.timestamp?.tsa ?? null });
+    if (result.complete) await opts.audit?.append("envelope_complete", { envelopeId: a.envelopeId, documentHash: a.documentHash });
 
     // Documento completo: el recibo conjunto a cada firmante (y a quien creó el sobre).
     // Si el correo falla, la firma ya está hecha: no la deshacemos.
@@ -268,7 +279,7 @@ export function buildServer(
       const sent = await Promise.allSettled(
         recipients.map((r) => opts.mailer!.send({ to: r.email, ...completedEmail({ name: r.name || "hola", fileName: c.fileName, signers: names, receiptJson }) })),
       );
-      opts.audit?.append("envelope_notify", {
+      await opts.audit?.append("envelope_notify", {
         envelopeId: a.envelopeId,
         sent: sent.filter((s) => s.status === "fulfilled").length,
         failed: sent.filter((s) => s.status === "rejected").length,

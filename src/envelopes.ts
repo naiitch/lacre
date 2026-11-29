@@ -12,11 +12,11 @@
  *
  * Secretos: solo se guarda el SHA-256 de cada token; los enlaces se muestran una vez.
  */
-import { createHash, randomBytes, sign, timingSafeEqual, verify } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual, verify } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canonicalize } from "./canonical.js";
-import type { KeyStore } from "./keystore.js";
+import type { KeyProvider } from "./keystore.js";
 import { sha256Hex } from "./signing.js";
 import type { Timestamp, TimestampCheck, TimestampService } from "./timestamp.js";
 
@@ -129,7 +129,7 @@ export interface AdminView {
 export class EnvelopeStore {
   constructor(
     private readonly dir: string,
-    private readonly keys: KeyStore,
+    private readonly keys: KeyProvider,
     private readonly timestamps?: TimestampService,
     private readonly now: () => Date = () => new Date(),
   ) {
@@ -227,7 +227,7 @@ export class EnvelopeStore {
       throw new EnvelopeError(500, "El documento del sobre ha sido alterado en el servidor");
     }
 
-    const { kid, privateKey } = this.keys.getActive();
+    const kid = this.keys.activeKid;
     const payload: AttestationPayload = {
       type: "attestation",
       v: 1,
@@ -239,7 +239,7 @@ export class EnvelopeStore {
       signedAt: this.now().toISOString(),
       kid,
     };
-    const signature = sign(null, Buffer.from(canonicalize(payload)), privateKey).toString("base64");
+    const signature = (await this.keys.sign(kid, Buffer.from(canonicalize(payload)))).toString("base64");
     const timestamp = await this.timestamps?.stamp(signature);
     signer.attestation = { ...payload, signature, ...(timestamp ? { timestamp } : {}) };
 
@@ -281,7 +281,7 @@ export class EnvelopeStore {
 
   /** Recibo conjunto: firma el sobre completo, incluidas las firmas de cada atestación. */
   private async close(env: StoredEnvelope): Promise<EnvelopeReceipt> {
-    const { kid, privateKey } = this.keys.getActive();
+    const kid = this.keys.activeKid;
     const attestations = env.signers.map((s) => s.attestation!);
     const payload: EnvelopePayload = {
       type: "envelope",
@@ -296,7 +296,7 @@ export class EnvelopeStore {
       attestations: attestations.map((a) => a.signature),
       kid,
     };
-    const signature = sign(null, Buffer.from(canonicalize(payload)), privateKey).toString("base64");
+    const signature = (await this.keys.sign(kid, Buffer.from(canonicalize(payload)))).toString("base64");
     const timestamp = await this.timestamps?.stamp(signature);
     return { ...payload, signature, ...(timestamp ? { timestamp } : {}), attestationsDetail: attestations };
   }
@@ -372,7 +372,7 @@ export type EnvelopeVerifyResult =
  * (firma, que corresponda a este sobre y documento, y que esté en el sobre) y los sellos.
  */
 export async function verifyEnvelope(
-  keys: KeyStore,
+  keys: KeyProvider,
   pdf: Buffer,
   receipt: unknown,
   timestamps?: TimestampService,

@@ -86,14 +86,14 @@ describe("EnvelopeStore", () => {
     expect(() => s.adminView(c.signers[0]!.token)).toThrow("Sobre no encontrado");
   });
 
-  it("no guarda los tokens en claro", () => {
+  it("no guarda los tokens en claro", async () => {
     const s = store();
     const c = s.create(pdf, "c.pdf", people);
     const json = readFileSync(join(dir, "envelopes", `${c.envelopeId}.json`), "utf8");
     for (const t of [c.adminToken, ...c.signers.map((x) => x.token)]) expect(json).not.toContain(t.split(".")[1]);
   });
 
-  it("valida la lista de firmantes", () => {
+  it("valida la lista de firmantes", async () => {
     const s = store();
     expect(() => s.create(pdf, "c.pdf", [])).toThrow();
     expect(() => s.create(pdf, "c.pdf", [{ name: "A", email: "a@b.c" }])).toThrow("nombre");
@@ -202,5 +202,14 @@ describe("API de sobres", () => {
       await app.inject({ method: "POST", url: "/verify", payload: Buffer.from(await vreq.arrayBuffer()), headers: { "content-type": vreq.headers.get("content-type")! } })
     ).json();
     expect(v).toMatchObject({ valid: true, type: "envelope", signers: [{ timestamp: { valid: true } }, { timestamp: { valid: true } }] });
+  });
+});
+
+describe("logs", () => {
+  it("no escriben los secretos de los enlaces", async () => {
+    const { redactUrl } = await import("../src/server.js");
+    expect(redactUrl("/envelopes/sign/ptPmjFGg3SC6mL75.yFXM2abc_-/pdf")).toBe("/envelopes/sign/ptPmjFGg3SC6mL75.***/pdf");
+    expect(redactUrl("/envelopes/admin/abcDEF0123456789.secreto/remind")).toBe("/envelopes/admin/abcDEF0123456789.***/remind");
+    expect(redactUrl("/verify")).toBe("/verify");
   });
 });

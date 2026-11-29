@@ -3,18 +3,34 @@ import {
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
+  sign as cryptoSign,
   type KeyObject,
 } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * Almacén de claves del MVP: una clave Ed25519 activa (privada cifrada con
- * passphrase) y un archivo permanente de claves públicas por `kid`.
- * Las públicas NUNCA se borran: sin ellas los recibos antiguos no se verifican.
- * En fase 2 la privada pasa a KMS/Vault y esta clase se sustituye por un adaptador.
+ * Lo que el resto de Sello necesita de las claves. Nadie ve la clave privada:
+ * se pide "firma esto con la clave X" y se recibe la firma.
+ *  - KeyStore: clave en disco, cifrada con passphrase (desarrollo).
+ *  - VaultKeyStore: clave dentro de HashiCorp Vault (Transit); nunca sale de allí.
  */
-export class KeyStore {
+export interface KeyProvider {
+  /** kid de la clave activa: va dentro de lo firmado, así que se conoce antes de firmar. */
+  readonly activeKid: string;
+  /** Firma Ed25519 de `data` con la clave `kid` (debe ser la activa). */
+  sign(kid: string, data: Buffer): Promise<Buffer>;
+  /** Clave pública para verificar; las antiguas se conservan para siempre. */
+  getPublic(kid: string): KeyObject | undefined;
+  listPublic(): { kid: string; alg: "Ed25519"; publicKeyPem: string }[];
+}
+
+/**
+ * Almacén local: una clave Ed25519 activa (privada cifrada con passphrase) y un
+ * archivo permanente de claves públicas por `kid`.
+ * Las públicas NUNCA se borran: sin ellas los recibos antiguos no se verifican.
+ */
+export class KeyStore implements KeyProvider {
   private readonly dir: string;
   private readonly passphrase: string;
   private active?: { kid: string; privateKey: KeyObject };
@@ -55,9 +71,15 @@ export class KeyStore {
     return kid;
   }
 
-  getActive(): { kid: string; privateKey: KeyObject } {
+  get activeKid(): string {
     if (!this.active) throw new Error("KeyStore no inicializado");
-    return this.active;
+    return this.active.kid;
+  }
+
+  async sign(kid: string, data: Buffer): Promise<Buffer> {
+    if (!this.active) throw new Error("KeyStore no inicializado");
+    if (kid !== this.active.kid) throw new Error(`La clave ${kid} no es la activa`);
+    return cryptoSign(null, data, this.active.privateKey);
   }
 
   getPublic(kid: string): KeyObject | undefined {

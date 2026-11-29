@@ -50,11 +50,11 @@ describe("AutoAnchor", () => {
     const log = new AuditLog(logPath, keys);
     const t = fakeTsa();
     new AutoAnchor(log, t.tsa, cfg({ everyEvents: 3 }));
-    log.append("sign", {});
-    log.append("sign", {});
+    await log.append("sign", {});
+    await log.append("sign", {});
     await settle();
     expect(anchors(log)).toBe(0);
-    log.append("sign", {});
+    await log.append("sign", {});
     await settle();
     expect(anchors(log)).toBe(1);
     const files = readdirSync(proofsDir);
@@ -66,7 +66,7 @@ describe("AutoAnchor", () => {
   it("ancla al cerrarse un sobre aunque no se llegue a N", async () => {
     const log = new AuditLog(logPath, keys);
     new AutoAnchor(log, fakeTsa().tsa, cfg({ everyEvents: 100 }));
-    log.append("envelope_complete", { envelopeId: "x" });
+    await log.append("envelope_complete", { envelopeId: "x" });
     await settle();
     expect(anchors(log)).toBe(1);
   });
@@ -79,7 +79,7 @@ describe("AutoAnchor", () => {
     a.start();
     await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(t.calls()).toBe(0); // registro vacío: nada que anclar
-    log.append("sign", {});
+    await log.append("sign", {});
     await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(anchors(log)).toBe(1);
     await vi.advanceTimersByTimeAsync(60 * 60_000);
@@ -92,13 +92,13 @@ describe("AutoAnchor", () => {
     const t = fakeTsa();
     const a = new AutoAnchor(log, t.tsa, cfg({ everyEvents: 2 }));
     t.setUp(false);
-    log.append("sign", {});
-    log.append("sign", {});
+    await log.append("sign", {});
+    await log.append("sign", {});
     await settle();
     expect(anchors(log)).toBe(0);
     expect(a.status()).toMatchObject({ pendingEvents: 2, lastError: expect.stringContaining("autoridad") });
     t.setUp(true);
-    log.append("sign", {});
+    await log.append("sign", {});
     await settle();
     expect(anchors(log)).toBe(1);
     expect(a.status()).toMatchObject({ pendingEvents: 0 });
@@ -108,16 +108,16 @@ describe("AutoAnchor", () => {
   it("no solapa anclajes simultáneos", async () => {
     const log = new AuditLog(logPath, keys);
     const a = new AutoAnchor(log, fakeTsa().tsa, cfg());
-    log.append("sign", {});
+    await log.append("sign", {});
     const [p1, p2] = await Promise.all([a.anchorNow(), a.anchorNow()]);
     expect(p1).toBe(p2);
     expect(anchors(log)).toBe(1);
   });
 
-  it("recupera la actividad pendiente tras un reinicio", () => {
+  it("recupera la actividad pendiente tras un reinicio", async () => {
     const log = new AuditLog(logPath, keys);
-    log.append("sign", {});
-    log.append("verify", {});
+    await log.append("sign", {});
+    await log.append("verify", {});
     const reopened = new AuditLog(logPath, keys);
     expect(new AutoAnchor(reopened, fakeTsa().tsa, cfg()).status().pendingEvents).toBe(2);
   });
@@ -125,7 +125,7 @@ describe("AutoAnchor", () => {
   it("las pruebas externas delatan que se borró el final del registro", async () => {
     const log = new AuditLog(logPath, keys);
     const a = new AutoAnchor(log, fakeTsa().tsa, cfg());
-    for (let i = 0; i < 5; i++) log.append("sign", { i });
+    for (let i = 0; i < 5; i++) await log.append("sign", { i });
     await a.anchorNow();
     expect(a.checkProofs()).toMatchObject({ total: 1, presente: 1, problems: [] });
 
@@ -140,7 +140,7 @@ describe("AutoAnchor", () => {
     });
   });
 
-  it("lee la configuración del entorno", () => {
+  it("lee la configuración del entorno", async () => {
     expect(autoAnchorConfig({})).toEqual({ everyMinutes: 60, everyEvents: 20, onEnvelopeComplete: true, proofsDir: undefined });
     expect(autoAnchorConfig({ AUDIT_ANCHOR_EVERY_MIN: "0", AUDIT_ANCHOR_EVERY_EVENTS: "-3", AUDIT_ANCHOR_ON_ENVELOPE: "false", AUDIT_ANCHOR_DIR: " D:/pruebas " }))
       .toEqual({ everyMinutes: 0, everyEvents: 20, onEnvelopeComplete: false, proofsDir: "D:/pruebas" });

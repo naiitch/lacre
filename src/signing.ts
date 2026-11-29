@@ -1,6 +1,6 @@
-import { createHash, sign, verify } from "node:crypto";
+import { createHash, verify } from "node:crypto";
 import { canonicalize } from "./canonical.js";
-import type { KeyStore } from "./keystore.js";
+import type { KeyProvider } from "./keystore.js";
 
 export const RECEIPT_VERSION = 1;
 
@@ -35,13 +35,13 @@ export function sha256Hex(data: Buffer): string {
   return createHash("sha256").update(data).digest("hex");
 }
 
-export function signDocument(
-  keys: KeyStore,
+export async function signDocument(
+  keys: KeyProvider,
   file: Buffer,
   fileName: string,
   now: Date = new Date(),
-): Receipt {
-  const { kid, privateKey } = keys.getActive();
+): Promise<Receipt> {
+  const kid = keys.activeKid;
   const payload: ReceiptPayload = {
     v: RECEIPT_VERSION,
     alg: "Ed25519",
@@ -52,12 +52,11 @@ export function signDocument(
     size: file.length,
     signedAt: now.toISOString(),
   };
-  // Ed25519 en Node: algoritmo null (el hash va integrado en el esquema).
-  const signature = sign(null, Buffer.from(canonicalize(payload)), privateKey).toString("base64");
+  const signature = (await keys.sign(kid, Buffer.from(canonicalize(payload)))).toString("base64");
   return { ...payload, signature };
 }
 
-export function verifyDocument(keys: KeyStore, file: Buffer, receipt: unknown): VerifyResult {
+export function verifyDocument(keys: KeyProvider, file: Buffer, receipt: unknown): VerifyResult {
   const parsed = parseReceipt(receipt);
   if (!parsed) return { valid: false, reason: "recibo_mal_formado" };
   if (parsed.v !== RECEIPT_VERSION) return { valid: false, reason: "version_no_soportada" };

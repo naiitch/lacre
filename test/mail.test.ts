@@ -49,7 +49,7 @@ function app(mailer?: Mailer, audit?: AuditLog) {
 }
 
 describe("plantillas", () => {
-  it("escapan el HTML de nombres y mensajes", () => {
+  it("escapan el HTML de nombres y mensajes", async () => {
     const m = inviteEmail({
       signerName: '<img src=x onerror="alert(1)">',
       fileName: "a<b>.pdf",
@@ -63,13 +63,13 @@ describe("plantillas", () => {
     expect(m.text).toContain('<img src=x onerror="alert(1)">'); // el texto plano va tal cual
   });
 
-  it("el recordatorio avisa de que los enlaces anteriores ya no valen", () => {
+  it("el recordatorio avisa de que los enlaces anteriores ya no valen", async () => {
     const m = inviteEmail({ signerName: "Ana", fileName: "c.pdf", documentHash: "ab", link: "l", others: [], reminder: true });
     expect(m.subject).toMatch(/^Recordatorio/);
     expect(m.text).toContain("ya no funcionan");
   });
 
-  it("el correo final adjunta el recibo conjunto", () => {
+  it("el correo final adjunta el recibo conjunto", async () => {
     const m = completedEmail({ name: "Ana", fileName: "c.pdf", signers: ["Ana", "Luis"], receiptJson: "{}" });
     expect(m.attachments).toEqual([{ filename: "c.recibo-conjunto.json", content: "{}", contentType: "application/json" }]);
   });
@@ -88,7 +88,7 @@ describe("bandeja local (sin SMTP)", () => {
     expect(eml).not.toMatch(/^Bcc:/m); // no hay inyección de cabeceras
   });
 
-  it("con SMTP_HOST usa SMTP", () => {
+  it("con SMTP_HOST usa SMTP", async () => {
     expect(createMailer({ SMTP_HOST: "smtp.example.com" }).mode).toBe("smtp");
   });
 });

@@ -46,7 +46,7 @@ Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba
 
 ## Diseño
 - Se firma el **JSON canónico** del recibo (hash SHA-256 de los bytes exactos, tamaño, nombre, fecha, `kid`). Alterar cualquier campo invalida la firma.
-- Clave privada cifrada (AES-256-CBC, PKCS#8) en `keys/`. Las públicas se archivan para siempre en `keys/public/`, así los recibos siguen verificándose tras rotar.
+- **Claves:** con `VAULT_ADDR`, la privada Ed25519 vive en **HashiCorp Vault** (Transit, no exportable) y Sello solo pide firmas; sin él, va cifrada (AES-256-CBC, PKCS#8) en `keys/`. Las públicas de ambos modos se archivan para siempre en `keys/public/`, así los recibos siguen verificándose tras rotar o cambiar de modo. Guía en [docs/vault.md](docs/vault.md).
 - Tipo de archivo validado por bytes (`%PDF-`), no por extensión.
 
 ## Sello de tiempo (RFC 3161)
@@ -82,4 +82,4 @@ Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba
 - API: `GET /audit?limit=50`, `GET /audit/verify`, `POST /audit/anchor`, `POST /audit/check-proof`. En la interfaz, sección **Auditoría**.
 
 ## Pendiente
-OCR para PDFs escaneados, KMS/Vault, verificación de identidad del firmante (código por email/SMS).
+OCR para PDFs escaneados, verificación de identidad del firmante (código por email/SMS).

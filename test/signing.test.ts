@@ -21,10 +21,10 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("canonicalize", () => {
-  it("ordena claves y es estable", () => {
+  it("ordena claves y es estable", async () => {
     expect(canonicalize({ b: 1, a: { d: "x", c: [2, 1] } })).toBe('{"a":{"c":[2,1],"d":"x"},"b":1}');
   });
-  it("rechaza números no enteros", () => {
+  it("rechaza números no enteros", async () => {
     expect(() => canonicalize({ x: 1.5 })).toThrow();
   });
 });
@@ -32,35 +32,35 @@ describe("canonicalize", () => {
 describe("firma y verificación", () => {
   const doc = pdf("Presupuesto: 1200 EUR");
 
-  it("verifica un documento íntegro", () => {
-    const r = signDocument(keys, doc, "presupuesto.pdf");
+  it("verifica un documento íntegro", async () => {
+    const r = await signDocument(keys, doc, "presupuesto.pdf");
     expect(verifyDocument(keys, doc, r)).toMatchObject({ valid: true, fileName: "presupuesto.pdf" });
   });
 
-  it("detecta un documento modificado (un solo byte)", () => {
-    const r = signDocument(keys, doc, "p.pdf");
+  it("detecta un documento modificado (un solo byte)", async () => {
+    const r = await signDocument(keys, doc, "p.pdf");
     const tampered = Buffer.from(doc);
     const i = tampered.length - 8;
     tampered[i] = tampered[i]! ^ 1;
     expect(verifyDocument(keys, tampered, r)).toEqual({ valid: false, reason: "documento_modificado" });
   });
 
-  it("detecta un recibo con la fecha alterada", () => {
-    const r = signDocument(keys, doc, "p.pdf");
+  it("detecta un recibo con la fecha alterada", async () => {
+    const r = await signDocument(keys, doc, "p.pdf");
     const forged: Receipt = { ...r, signedAt: "2020-01-01T00:00:00.000Z" };
     expect(verifyDocument(keys, doc, forged)).toEqual({ valid: false, reason: "firma_invalida" });
   });
 
-  it("detecta un recibo con el hash cambiado a otro documento", () => {
-    const r = signDocument(keys, doc, "p.pdf");
+  it("detecta un recibo con el hash cambiado a otro documento", async () => {
+    const r = await signDocument(keys, doc, "p.pdf");
     const other = pdf("Presupuesto: 800 EUR");
-    const otherReceipt = signDocument(keys, other, "p.pdf");
+    const otherReceipt = await signDocument(keys, other, "p.pdf");
     const forged = { ...r, documentHash: otherReceipt.documentHash, size: other.length };
     expect(verifyDocument(keys, other, forged)).toEqual({ valid: false, reason: "firma_invalida" });
   });
 
-  it("rechaza claves desconocidas y kids con path traversal", () => {
-    const r = signDocument(keys, doc, "p.pdf");
+  it("rechaza claves desconocidas y kids con path traversal", async () => {
+    const r = await signDocument(keys, doc, "p.pdf");
     expect(verifyDocument(keys, doc, { ...r, kid: "0".repeat(32) }).valid).toBe(false);
     expect(verifyDocument(keys, doc, { ...r, kid: "../../etc/passwd" })).toEqual({
       valid: false,
@@ -68,24 +68,24 @@ describe("firma y verificación", () => {
     });
   });
 
-  it("rechaza recibos mal formados", () => {
+  it("rechaza recibos mal formados", async () => {
     expect(verifyDocument(keys, doc, null)).toEqual({ valid: false, reason: "recibo_mal_formado" });
     expect(verifyDocument(keys, doc, { foo: 1 })).toEqual({ valid: false, reason: "recibo_mal_formado" });
   });
 
-  it("los recibos antiguos siguen siendo válidos tras rotar la clave", () => {
-    const old = signDocument(keys, doc, "p.pdf");
+  it("los recibos antiguos siguen siendo válidos tras rotar la clave", async () => {
+    const old = await signDocument(keys, doc, "p.pdf");
     const newKid = keys.rotate();
     expect(newKid).not.toBe(old.kid);
     expect(verifyDocument(keys, doc, old).valid).toBe(true);
-    expect(signDocument(keys, doc, "p.pdf").kid).toBe(newKid);
+    expect((await signDocument(keys, doc, "p.pdf")).kid).toBe(newKid);
   });
 
-  it("recarga la clave cifrada desde disco", () => {
-    const r = signDocument(keys, doc, "p.pdf");
+  it("recarga la clave cifrada desde disco", async () => {
+    const r = await signDocument(keys, doc, "p.pdf");
     const reloaded = new KeyStore(dir, PASS);
     expect(reloaded.init()).toBe(r.kid);
-    expect(verifyDocument(reloaded, doc, signDocument(reloaded, doc, "p.pdf")).valid).toBe(true);
+    expect(verifyDocument(reloaded, doc, await signDocument(reloaded, doc, "p.pdf")).valid).toBe(true);
     expect(() => new KeyStore(dir, "otra-passphrase-incorrecta").init()).toThrow();
   });
 });

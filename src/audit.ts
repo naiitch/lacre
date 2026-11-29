@@ -11,11 +11,11 @@
  * Privacidad: solo se guardan hashes, nombres de archivo, kids y resultados.
  * Nunca el contenido del documento ni datos del visitante (IP, navegador...).
  */
-import { createHash, sign, verify } from "node:crypto";
+import { createHash, verify } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { canonicalize } from "./canonical.js";
-import type { KeyStore } from "./keystore.js";
+import type { KeyProvider } from "./keystore.js";
 import type { Timestamp, TimestampService } from "./timestamp.js";
 
 export type AuditEvent =
@@ -98,7 +98,7 @@ export class AuditLog {
 
   constructor(
     private readonly path: string,
-    private readonly keys: KeyStore,
+    private readonly keys: KeyProvider,
     private readonly now: () => Date = () => new Date(),
   ) {
     mkdirSync(dirname(path), { recursive: true });
@@ -115,12 +115,30 @@ export class AuditLog {
     }
   }
 
-  /** Añade una entrada. Síncrono a propósito: en un solo proceso no puede haber carreras. */
-  append(event: AuditEvent, data: AuditData = {}): AuditEntry {
-    const { kid, privateKey } = this.keys.getActive();
-    const u: Unsigned = { seq: this.head.seq + 1, at: this.now().toISOString(), event, data, prev: this.head.hash, kid };
+  /**
+   * Añade una entrada. La firma puede ser remota (Vault), así que es asíncrona;
+   * una cola garantiza que las entradas se encadenan de una en una y en orden,
+   * aunque lleguen varias a la vez.
+   */
+  append(event: AuditEvent, data: AuditData = {}): Promise<AuditEntry> {
+    const at = this.now().toISOString(); // hora de llegada, no de escritura
+    const run = this.queue.then(() => this.write(event, data, at));
+    this.queue = run.catch(() => undefined); // un fallo no bloquea las siguientes
+    return run;
+  }
+  private queue: Promise<unknown> = Promise.resolve();
+
+  /** Espera a que se escriba todo lo pendiente. */
+  flush(): Promise<unknown> {
+    return this.queue;
+  }
+
+  private async write(event: AuditEvent, data: AuditData, at: string): Promise<AuditEntry> {
+    const kid = this.keys.activeKid;
+    const u: Unsigned = { seq: this.head.seq + 1, at, event, data, prev: this.head.hash, kid };
     const hash = hashOf(u);
-    const entry: AuditEntry = { ...u, hash, sig: sign(null, Buffer.from(hash, "hex"), privateKey).toString("base64") };
+    const sig = (await this.keys.sign(kid, Buffer.from(hash, "hex"))).toString("base64");
+    const entry: AuditEntry = { ...u, hash, sig };
     appendFileSync(this.path, JSON.stringify(entry) + "\n");
     this.head = { seq: entry.seq, hash };
     for (const fn of this.listeners) {
@@ -151,6 +169,7 @@ export class AuditLog {
   async verify(timestamps?: TimestampService): Promise<ChainCheck> {
     const lines = this.readLines();
     let prev = GENESIS;
+    const hashes: string[] = [];
     let anchors = 0;
     let lastAnchorAt: string | undefined;
     const fail = (i: number, reason: ChainFailure): ChainCheck => ({ valid: false, entries: lines.length, brokenAt: i, reason });
@@ -171,15 +190,26 @@ export class AuditLog {
       if (!verify(null, Buffer.from(hash, "hex"), pub, Buffer.from(sig, "base64"))) return fail(i, "firma_invalida");
 
       if (e.event === "anchor") {
-        // El anclaje certifica la cabeza anterior: debe coincidir y su sello ser válido.
-        if (e.data.headHash !== prev || typeof e.data.token !== "string") return fail(i, "anclaje_invalido");
+        // El anclaje certifica la entrada `headSeq`: debe existir ANTES en la cadena con
+        // ese hash exacto, y el sello de la TSA debe corresponder a ese hash. No exigimos
+        // que vaya justo detrás: versiones anteriores podían escribirlo una o dos entradas
+        // más tarde (si llegaba algo mientras se esperaba a la TSA) y la prueba sigue siendo válida.
+        const sealed = e.data.headSeq;
+        const headHash = e.data.headHash;
+        if (
+          typeof sealed !== "number" || !Number.isInteger(sealed) || sealed < 0 || sealed >= i ||
+          typeof headHash !== "string" || hashes[sealed] !== headHash || typeof e.data.token !== "string"
+        ) {
+          return fail(i, "anclaje_invalido");
+        }
         if (timestamps) {
-          const check = await timestamps.verify(e.data.token, anchorPayload(prev));
+          const check = await timestamps.verify(e.data.token, anchorPayload(headHash));
           if (!check.valid) return fail(i, "anclaje_invalido");
         }
         anchors++;
         lastAnchorAt = typeof e.data.genTime === "string" ? e.data.genTime : undefined;
       }
+      hashes.push(hash);
       prev = hash;
     }
     return { valid: true, entries: lines.length, headHash: prev, anchors, lastAnchorAt };
@@ -189,13 +219,19 @@ export class AuditLog {
    * Sella la cabeza actual con una TSA y lo registra. Devuelve la prueba, que conviene
    * guardar fuera del servidor: si alguien borra el final del log, la prueba lo delata.
    */
-  async anchor(timestamps: TimestampService): Promise<AnchorProof | undefined> {
-    const { seq, hash } = this.head;
-    if (seq < 0) return undefined;
-    const ts = await timestamps.stamp(anchorPayload(hash));
-    if (!ts) return undefined;
-    this.append("anchor", { headSeq: seq, headHash: hash, tsa: ts.tsa, genTime: ts.genTime, token: ts.token });
-    return { seq, headHash: hash, timestamp: ts };
+  anchor(timestamps: TimestampService): Promise<AnchorProof | undefined> {
+    // Todo dentro de la cola: si entrara otra entrada mientras esperamos a la TSA,
+    // el anclaje quedaría detrás de ella y ya no enlazaría con la cabeza sellada.
+    const run = this.queue.then(async () => {
+      const { seq, hash } = this.head;
+      if (seq < 0) return undefined;
+      const ts = await timestamps.stamp(anchorPayload(hash));
+      if (!ts) return undefined;
+      await this.write("anchor", { headSeq: seq, headHash: hash, tsa: ts.tsa, genTime: ts.genTime, token: ts.token }, this.now().toISOString());
+      return { seq, headHash: hash, timestamp: ts };
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
   }
 
   /** Comprueba una prueba de anclaje guardada fuera contra el log actual. */
