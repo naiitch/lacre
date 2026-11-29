@@ -68,7 +68,7 @@ Para escalar el resto del sistema a la nube, cada pieza tiene su equivalente ges
 
 ### Limitaciones
 
-- Es **firma electrónica simple**: el firmante se identifica por tener su enlace. Para firma avanzada haría falta verificar la identidad (por ejemplo, con un código por correo o SMS).
+- Es **firma electrónica simple**: demuestra qué documento se firmó, cuándo y que no ha cambiado, pero no es una firma cualificada según eIDAS. El firmante se identifica por tener su enlace; para firma avanzada haría falta verificar su identidad (por ejemplo, con un código por correo o SMS).
 - El análisis de la IA es una ayuda y no sustituye leer el documento.
 
 ## Requisitos
@@ -207,7 +207,3 @@ npm run analyze -- samples/contrato-prueba.pdf
 | El recibo sale «sin sello» | No hubo conexión con la autoridad de sellado. La firma es válida igualmente. |
 | Los correos no llegan | Sin `SMTP_HOST` se guardan en `outbox/`. Si usas Gmail, necesitas una contraseña de aplicación. |
 | Error al usar Vault | Vault tiene que estar arrancado y desprecintado antes de arrancar Lacre. |
-
-## Qué validez tiene
-
-Es **firma electrónica simple**: demuestra qué documento se firmó, cuándo (con sello de tiempo de una autoridad externa) y que no ha cambiado. No es una firma cualificada según eIDAS. El análisis de la IA es una ayuda y no sustituye leer el documento.
