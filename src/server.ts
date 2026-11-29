@@ -8,6 +8,7 @@ import type { Extractor } from "./extraction.js";
 import { analyzeDocument } from "./analysis.js";
 import type { Timestamp, TimestampService } from "./timestamp.js";
 import type { AnchorProof, AuditLog } from "./audit.js";
+import type { AutoAnchor } from "./auto-anchor.js";
 import { verifyEnvelope, type EnvelopeStore, type SignerInput } from "./envelopes.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -61,6 +62,7 @@ export function buildServer(
     timestamps?: TimestampService;
     audit?: AuditLog;
     envelopes?: EnvelopeStore;
+    autoAnchor?: AutoAnchor;
   } = {},
 ): FastifyInstance {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: MAX_FILE_BYTES + MAX_FIELD_BYTES + 64 * 1024 });
@@ -213,9 +215,16 @@ export function buildServer(
   /** Sella la cabeza del log. Devuelve la prueba para guardarla fuera del servidor. */
   app.post("/audit/anchor", async (_req, reply) => {
     if (!opts.audit || !opts.timestamps) throw httpError(503, "Auditoría o sellado no configurados");
-    const proof = await opts.audit.anchor(opts.timestamps);
+    // Con anclaje automático, el manual pasa por él: no se solapan y la prueba se copia fuera.
+    const proof = opts.autoAnchor ? await opts.autoAnchor.anchorNow("manual") : await opts.audit.anchor(opts.timestamps);
     if (!proof) throw httpError(502, "Ninguna autoridad de sellado respondió (o el registro está vacío)");
     return reply.code(201).send(proof);
+  });
+
+  /** Estado del anclaje automático y revisión de las pruebas externas. */
+  app.get("/audit/auto", async () => {
+    if (!opts.autoAnchor) return { enabled: false };
+    return { enabled: true, ...opts.autoAnchor.status() };
   });
 
   /** Comprueba una prueba de anclaje guardada: delata si se han borrado entradas del final. */

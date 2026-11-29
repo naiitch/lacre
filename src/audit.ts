@@ -68,6 +68,31 @@ export const anchorPayload = (headHash: string) => Buffer.from(headHash, "hex").
 
 export class AuditLog {
   private head: { seq: number; hash: string };
+  private readonly listeners: ((e: AuditEntry) => void)[] = [];
+
+  /** Avisa de cada entrada nueva (lo usa el anclaje automático). */
+  onAppend(fn: (e: AuditEntry) => void): void {
+    this.listeners.push(fn);
+  }
+
+  /** Número de la última entrada (-1 si está vacío). */
+  get headSeq(): number {
+    return this.head.seq;
+  }
+
+  /** Último anclaje registrado, buscando desde el final. */
+  lastAnchor(): AuditEntry | undefined {
+    const lines = this.readLines();
+    for (let i = lines.length - 1; i >= 0; i--) {
+      try {
+        const e = JSON.parse(lines[i]!) as AuditEntry;
+        if (e.event === "anchor") return e;
+      } catch {
+        // ignorar líneas dañadas aquí; verify() las señala
+      }
+    }
+    return undefined;
+  }
 
   constructor(
     private readonly path: string,
@@ -96,6 +121,13 @@ export class AuditLog {
     const entry: AuditEntry = { ...u, hash, sig: sign(null, Buffer.from(hash, "hex"), privateKey).toString("base64") };
     appendFileSync(this.path, JSON.stringify(entry) + "\n");
     this.head = { seq: entry.seq, hash };
+    for (const fn of this.listeners) {
+      try {
+        fn(entry);
+      } catch {
+        // Un oyente que falla no debe impedir registrar.
+      }
+    }
     return entry;
   }
 

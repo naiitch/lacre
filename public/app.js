@@ -69,7 +69,7 @@ function showView(name) {
   $("#crumb").textContent = VIEW_NAMES[name];
   if (name === "keys") loadKeys();
   if (name === "envelopes") loadEnvelopes();
-  if (name === "audit") { loadAudit(); checkAudit(); }
+  if (name === "audit") { loadAudit(); checkAudit(); loadAutoAnchor(); }
   if (name !== "signer") try { localStorage.setItem("sello.view", name); } catch {}
 }
 for (const btn of $$(".nav-item")) btn.addEventListener("click", () => { showView(btn.dataset.view); $("#main").focus(); });
@@ -669,7 +669,16 @@ async function loadAudit() {
 async function checkAudit() {
   const box = $("#audit-health");
   box.replaceChildren(h("div", { class: "health" }, h("div", { class: "aero-progress is-indeterminate" }, h("span"))));
-  const { data } = await api("/audit/verify", { method: "GET" });
+  const [{ data }, { data: auto }] = await Promise.all([api("/audit/verify", { method: "GET" }), api("/audit/auto", { method: "GET" })]);
+  // La cadena puede ser coherente y aun así faltar el final: eso solo lo delatan las pruebas externas.
+  const missing = auto?.proofs?.problems ?? [];
+  if (data.valid && missing.length) {
+    const firstSeq = Math.min(...missing.map((m) => m.seq ?? Infinity));
+    box.replaceChildren(h("div", { class: "verdict invalid", role: "alert" }, icon("vista_firewall_status_3.ico", "seal"),
+      h("div", {}, h("h3", {}, "Falta el final del registro"),
+        h("p", {}, `La cadena que queda es coherente (${data.entries} eventos), pero una prueba guardada fuera demuestra que existía la entrada #${firstSeq} y ya no está o ha cambiado. Alguien ha borrado o reescrito el final.`))));
+    return;
+  }
   box.replaceChildren(data.valid
     ? h("div", { class: "verdict" }, icon("vista_firewall_status_1.ico", "seal"),
         h("div", {}, h("h3", {}, "Cadena íntegra"),
@@ -683,7 +692,42 @@ async function checkAudit() {
           h("p", {}, `Motivo: ${CHAIN_FAILURES[data.reason] ?? data.reason}. El registro ha sido manipulado o dañado a partir de ese punto.`))));
 }
 
-$("#btn-audit-verify").addEventListener("click", checkAudit);
+$("#btn-audit-verify").addEventListener("click", () => { checkAudit(); loadAutoAnchor(); });
+
+const ago = (iso) => {
+  const min = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+  return min < 1 ? "hace un momento" : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} días`;
+};
+
+async function loadAutoAnchor() {
+  const box = $("#audit-auto");
+  const { ok, data } = await api("/audit/auto", { method: "GET" });
+  if (!ok || !data.enabled) return box.replaceChildren();
+  const c = data.config;
+  const rules = [
+    c.everyMinutes > 0 && `cada ${c.everyMinutes} min`,
+    c.everyEvents > 0 && `cada ${c.everyEvents} eventos`,
+    c.onEnvelopeComplete && "al cerrar cada sobre",
+  ].filter(Boolean).join(" · ") || "desactivado";
+
+  const p = data.proofs;
+  const proofsLine = !c.proofsDir
+    ? h("span", { class: "ts warn" }, "⚠ Sin carpeta externa (AUDIT_ANCHOR_DIR): las pruebas solo quedan en el registro, que es justo lo que podría borrarse.")
+    : p && p.problems.length
+      ? h("span", { class: "ts bad" }, `✗ ${p.problems.length} de ${p.total} pruebas no cuadran: falta o ha cambiado el final del registro`)
+      : h("span", { class: "ts ok" }, p?.total === 1
+        ? `✓ 1 prueba en ${c.proofsDir}, presente en el registro`
+        : `✓ ${p?.total ?? 0} pruebas en ${c.proofsDir}, todas presentes`);
+
+  box.replaceChildren(h("section", { class: "auto-card", "aria-label": "Anclaje automático" },
+    h("header", {}, icon("clock.png"), h("h3", {}, "Anclaje automático"), h("span", { class: "badge" }, "activo")),
+    h("dl", { class: "kv" },
+      h("dt", {}, "Cuándo"), h("dd", {}, rules),
+      h("dt", {}, "Último"), h("dd", {}, data.lastAnchorAt ? `${ago(data.lastAnchorAt)} · hasta la entrada #${data.lastAnchorSeq}` : "todavía ninguno"),
+      h("dt", {}, "Pendiente"), h("dd", {}, data.pendingEvents ? `${data.pendingEvents} eventos sin anclar` : "nada, todo anclado"),
+      data.lastError && h("dt", {}, "Último error"), data.lastError && h("dd", {}, h("span", { class: "ts warn" }, data.lastError)),
+      h("dt", {}, "Pruebas"), h("dd", {}, proofsLine))));
+}
 
 $("#btn-audit-anchor").addEventListener("click", async () => {
   const btn = $("#btn-audit-anchor");

@@ -71,8 +71,10 @@ Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba
 - `audit/audit.log` (`AUDIT_LOG`): una entrada JSON por línea para cada inicio, análisis, firma, verificación y anclaje.
 - Cada entrada lleva el hash de la anterior y se firma con la clave Ed25519 activa (con su `kid`, así sobrevive a rotaciones). Modificar, borrar, insertar o reordenar entradas rompe la cadena; reescribirla entera exige la clave privada.
 - **Anclajes:** `POST /audit/anchor` sella la cabeza con la TSA y devuelve una prueba. Guárdala fuera del servidor: es lo único que delata que alguien borró el final del registro (`POST /audit/check-proof`).
+- **Anclaje automático:** el servidor ancla solo cada `AUDIT_ANCHOR_EVERY_MIN` minutos (60) si hubo actividad, cada `AUDIT_ANCHOR_EVERY_EVENTS` eventos (20) y al cerrarse cada sobre. Si la TSA no responde, la actividad queda pendiente y se reintenta en el siguiente disparo. El botón manual pasa por el mismo mecanismo (sin solaparse).
+- **Pruebas fuera del servidor:** cada anclaje se copia a `AUDIT_ANCHOR_DIR` (p. ej. una carpeta sincronizada u otro disco) como `anclaje-<seq>-<fecha>.json` y `ultimo-anclaje.json`. Al arrancar y en la sección *Auditoría* se contrastan todas con el registro: si alguien borra o reescribe el final, la interfaz muestra «Falta el final del registro» aunque la cadena restante sea coherente. `GET /audit/auto` devuelve el estado.
 - Privacidad: solo hashes, nombres de archivo, `kid`s y resultados. Nunca contenido del documento ni datos de quien usa la web.
 - API: `GET /audit?limit=50`, `GET /audit/verify`, `POST /audit/anchor`, `POST /audit/check-proof`. En la interfaz, sección **Auditoría**.
 
 ## Pendiente
-OCR para PDFs escaneados, KMS/Vault, anclajes automáticos periódicos, envío de invitaciones por email.
+OCR para PDFs escaneados, KMS/Vault, envío de invitaciones por email.
