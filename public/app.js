@@ -404,6 +404,13 @@ function addSignerRow(name = "", email = "") {
 $("#btn-envelope").addEventListener("click", () => {
   setStep(2);
   showStage("envelope");
+  // Opciones de correo según lo que tenga configurado el servidor.
+  const mode = state.mail;
+  $("#mail-box").hidden = !mode;
+  $("#opt-send-invites").checked = !!mode;
+  $("#mail-mode-note").textContent = mode === "outbox"
+    ? "Modo de prueba: no hay SMTP configurado, así que los correos se guardan en la carpeta outbox/ del servidor en lugar de enviarse."
+    : "Se enviarán desde el servidor de correo configurado.";
   $("#signer-rows").replaceChildren();
   addSignerRow();
   addSignerRow();
@@ -420,7 +427,14 @@ $("#btn-create-envelope").addEventListener("click", async () => {
   });
   const btn = $("#btn-create-envelope");
   btn.disabled = true;
-  const { ok, data } = await api("/envelopes", { file: sign.file, fields: { signers: JSON.stringify(signers) } });
+  const sendInvites = state.mail && $("#opt-send-invites").checked;
+  const fields = {
+    signers: JSON.stringify(signers),
+    sendInvites: String(!!sendInvites),
+    message: $("#invite-message").value,
+    notifyEmail: $("#notify-email").value,
+  };
+  const { ok, data } = await api("/envelopes", { file: sign.file, fields });
   btn.disabled = false;
   if (!ok) return toast(data.message ?? "No se pudo crear el sobre");
 
@@ -429,15 +443,25 @@ $("#btn-create-envelope").addEventListener("click", async () => {
     id: data.envelopeId, adminToken: data.adminToken, fileName: sign.file.name, createdAt: new Date().toISOString(),
     links: data.signers.map((s) => ({ name: s.name, email: s.email, url: linkFor(s.token) })),
   });
-  $("#envelope-links").replaceChildren(...data.signers.map((s) => linkItem(s.name, s.email, linkFor(s.token))));
+  const delivery = (email) => data.deliveries?.find((d) => d.email === email);
+  $("#envelope-links").replaceChildren(...data.signers.map((s) => linkItem(s.name, s.email, linkFor(s.token), delivery(s.email))));
+  const failed = (data.deliveries ?? []).filter((d) => !d.sent).length;
+  $("#envelope-done-text").textContent = !data.deliveries
+    ? "Envía a cada persona su enlace (por email, chat…). Cuando firmen todos, el recibo conjunto aparecerá en Sobres."
+    : failed
+      ? `Hemos enviado las invitaciones, pero ${failed} no se ${failed === 1 ? "pudo" : "pudieron"} entregar: copia ese enlace y envíalo tú.`
+      : `Invitaciones enviadas${state.mail === "outbox" ? " (a la bandeja de prueba outbox/)" : ""}. Cuando firmen todos, recibiréis el recibo conjunto.`;
   setStep(3);
   showStage("envelope-done");
 });
 
-function linkItem(name, email, url) {
+function linkItem(name, email, url, delivery) {
   return h("li", { class: "link-item" },
     icon("mail.png"),
-    h("div", { class: "link-text" }, h("strong", {}, name), h("span", {}, email), h("code", {}, url)),
+    h("div", { class: "link-text" },
+      h("strong", {}, name,
+        delivery && h("span", { class: `sent ${delivery.sent ? "ok" : "bad"}` }, delivery.sent ? " ✉ enviado" : ` ✗ no enviado: ${delivery.error}`)),
+      h("span", {}, email), h("code", {}, url)),
     h("button", { class: "aero-btn", onclick: async () => { await navigator.clipboard.writeText(url); toast(`Enlace de ${name} copiado`); } }, "Copiar"));
 }
 
@@ -478,9 +502,42 @@ async function loadEnvelopes() {
       })),
       h("div", { class: "actions" },
         h("a", { class: "aero-btn", href: `/envelopes/admin/${encodeURIComponent(e.adminToken)}/pdf`, target: "_blank", rel: "noopener" }, "Ver PDF"),
+        !data.complete && h("button", { class: "aero-btn", onclick: (ev) => remind(e, ev.currentTarget) },
+          icon("mail.png"), state.mail ? "Recordar a quien falta" : "Renovar enlaces pendientes"),
         data.complete && h("button", { class: "aero-btn primary", onclick: () => downloadJson(data.receipt, `${data.fileName.replace(/\.pdf$/i, "")}.recibo-conjunto.json`) }, "Descargar recibo conjunto")));
   }));
   list.replaceChildren(...cards);
+}
+
+/** Recordatorio: el servidor genera enlaces nuevos (los viejos dejan de valer) y los envía si hay correo. */
+async function remind(env, btn) {
+  const msg = state.mail
+    ? "Se enviará un recordatorio con un enlace NUEVO a quienes faltan. Los enlaces anteriores dejarán de funcionar. ¿Continuar?"
+    : "Se generarán enlaces NUEVOS para quienes faltan y los anteriores dejarán de funcionar. Tendrás que enviarlos tú. ¿Continuar?";
+  if (!confirm(msg)) return;
+  btn.disabled = true;
+  const res = await fetch(`/envelopes/admin/${encodeURIComponent(env.adminToken)}/remind`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+  });
+  const data = await res.json();
+  btn.disabled = false;
+  if (!res.ok) return toast(data.message ?? "No se pudo enviar el recordatorio");
+
+  // Actualizamos los enlaces guardados en este navegador.
+  const all = loadMyEnvelopes();
+  const mine = all.find((x) => x.id === env.id);
+  if (mine) {
+    for (const r of data.renewed) {
+      const l = mine.links.find((x) => x.email === r.email);
+      if (l) l.url = r.url;
+    }
+    try { localStorage.setItem("sello.envelopes", JSON.stringify(all)); } catch {}
+  }
+  const failed = (data.deliveries ?? []).filter((d) => !d.sent).length;
+  toast(data.deliveries
+    ? failed ? `Recordatorio enviado; ${failed} no se pudo entregar` : `Recordatorio enviado a ${data.renewed.length} persona(s)`
+    : `${data.renewed.length} enlace(s) renovado(s): cópialos y envíalos`);
+  loadEnvelopes();
 }
 
 function downloadJson(obj, name) {
@@ -624,6 +681,8 @@ const EVENT_LABELS = {
   envelope_create: ["Sobre creado", "mail.png"],
   envelope_sign: ["Firma en sobre", "vista_collab.ico"],
   envelope_complete: ["Sobre completo", "vista_firewall_status_1.ico"],
+  envelope_invite: ["Invitación", "mail.png"],
+  envelope_notify: ["Aviso final", "mail.png"],
 };
 const CHAIN_FAILURES = {
   linea_ilegible: "una línea está dañada",
@@ -645,6 +704,8 @@ function eventDetail(e) {
     case "envelope_create": return `${d.fileName} · ${d.signers} firmantes`;
     case "envelope_sign": return `${d.signer} · ${d.tsa ? "con sello" : "sin sello"}`;
     case "envelope_complete": return `Sobre ${String(d.envelopeId).slice(0, 8)}… cerrado`;
+    case "envelope_invite": return `${d.reminder ? "Recordatorio" : "Invitación"} a ${d.to} · ${d.ok ? "✓ enviada" : "✗ falló"}`;
+    case "envelope_notify": return `Recibo enviado a ${d.sent} persona(s)${d.failed ? ` · ${d.failed} fallaron` : ""}`;
     case "service_start": return `Clave ${String(d.kid).slice(0, 8)}… · IA ${d.ai ?? "—"}`;
     default: return "";
   }
@@ -811,6 +872,7 @@ async function loadStatus() {
   state.ai = data.ai;
   state.activeKid = data.activeKid;
   state.maxFileBytes = data.maxFileBytes;
+  state.mail = data.mail;
   $("#status-key").textContent = `Clave activa: ${data.activeKid}`;
   const g = $("#ai-gadget");
   if (!data.ai) {

@@ -105,8 +105,21 @@
               <h3 class="sub-title">¿Quién tiene que firmar?</h3>
               <p class="lead">Cada persona recibirá un enlace propio. Puedes incluirte a ti. Los enlaces solo se muestran ahora y aquí.</p>
               <div id="signer-rows" class="signer-rows"></div>
-              <div class="actions">
+              <div class="actions" style="margin-top:8px">
                 <button class="aero-btn" id="btn-add-signer">+ Añadir firmante</button>
+              </div>
+
+              <fieldset class="mail-box" id="mail-box">
+                <legend><img src="assets/icons/mail.png" alt=""> Invitaciones por correo</legend>
+                <label class="check"><input type="checkbox" id="opt-send-invites" checked> <span>Enviar a cada persona su enlace por correo</span></label>
+                <p class="note" id="mail-mode-note"></p>
+                <label class="field"><span>Mensaje para los firmantes (opcional)</span>
+                  <textarea class="aero-input" id="invite-message" rows="3" maxlength="1000" placeholder="Por ejemplo: revisa sobre todo la cláusula 4."></textarea></label>
+                <label class="field"><span>Tu email, para recibir el recibo conjunto al terminar (opcional)</span>
+                  <input class="aero-input" type="email" id="notify-email" autocomplete="email" maxlength="200"></label>
+              </fieldset>
+
+              <div class="actions">
                 <button class="aero-btn primary" id="btn-create-envelope"><img src="assets/icons/mail.png" alt=""> Crear sobre</button>
                 <button class="link-btn" id="btn-envelope-cancel">Cancelar</button>
               </div>
@@ -116,7 +129,7 @@
                 <img class="seal" src="assets/icons/vista_collab.ico" alt="">
                 <div>
                   <h3>Sobre creado</h3>
-                  <p>Envía a cada persona su enlace (por email, chat…). Cuando firmen todos, el recibo conjunto aparecerá en <em>Sobres</em>.</p>
+                  <p id="envelope-done-text">Envía a cada persona su enlace (por email, chat…). Cuando firmen todos, el recibo conjunto aparecerá en <em>Sobres</em>.</p>
                 </div>
               </div>
               <ul id="envelope-links" class="link-list"></ul>

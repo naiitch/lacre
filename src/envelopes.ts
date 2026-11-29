@@ -78,6 +78,7 @@ interface StoredEnvelope {
   adminTokenHash: string;
   signers: StoredSigner[];
   receipt?: EnvelopeReceipt;
+  notifyEmail?: string; // quien crea el sobre, para recibir el recibo conjunto
 }
 
 export class EnvelopeError extends Error {
@@ -92,6 +93,7 @@ export class EnvelopeError extends Error {
 const tokenHash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 const newSecret = () => randomBytes(24).toString("base64url");
 const ID_RE = /^[A-Za-z0-9_-]{16}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const normalizeName = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
 
 function safeEqualHex(a: string, b: string) {
@@ -135,8 +137,10 @@ export class EnvelopeStore {
   }
 
   /** Crea el sobre. Devuelve los tokens en claro: es la única vez que existen. */
-  create(pdf: Buffer, fileName: string, signers: SignerInput[]) {
+  create(pdf: Buffer, fileName: string, signers: SignerInput[], opts: { notifyEmail?: string } = {}) {
     const clean = validateSigners(signers);
+    const notifyEmail = opts.notifyEmail?.trim().toLowerCase() || undefined;
+    if (notifyEmail && !EMAIL_RE.test(notifyEmail)) throw new EnvelopeError(400, `Email no válido: ${notifyEmail}`);
     const id = randomBytes(12).toString("base64url");
     const adminSecret = newSecret();
     const links = clean.map((s, i) => ({ ...s, id: `s${i + 1}`, secret: newSecret() }));
@@ -148,6 +152,7 @@ export class EnvelopeStore {
       documentHash: sha256Hex(pdf),
       adminTokenHash: tokenHash(adminSecret),
       signers: links.map((l) => ({ id: l.id, name: l.name, email: l.email, tokenHash: tokenHash(l.secret) })),
+      ...(notifyEmail ? { notifyEmail } : {}),
     };
     writeFileSync(this.pdfPath(id), pdf);
     this.save(env);
@@ -240,7 +245,38 @@ export class EnvelopeStore {
 
     if (env.signers.every((s) => s.attestation)) env.receipt = await this.close(env);
     this.save(env);
-    return { attestation: signer.attestation, complete: !!env.receipt };
+    return {
+      attestation: signer.attestation,
+      complete: !!env.receipt,
+      // Para avisar a todos al completar (lo usa el servidor para el correo final).
+      completion: env.receipt
+        ? { receipt: env.receipt, fileName: env.fileName, notifyEmail: env.notifyEmail, signers: env.signers.map(({ name, email }) => ({ name, email })) }
+        : undefined,
+    };
+  }
+
+  /**
+   * Genera enlaces nuevos para quienes aún no han firmado (los anteriores dejan de
+   * funcionar). Es la única forma de "reenviar": los tokens solo se guardan como hash.
+   */
+  rotatePending(adminToken: string) {
+    const env = this.byAdminToken(adminToken);
+    if (env.receipt) throw new EnvelopeError(409, "El sobre ya está completo");
+    const renewed = env.signers
+      .filter((s) => !s.attestation)
+      .map((s) => {
+        const secret = newSecret();
+        s.tokenHash = tokenHash(secret);
+        return { name: s.name, email: s.email, token: `${env.id}.${secret}` };
+      });
+    this.save(env);
+    return {
+      envelopeId: env.id,
+      fileName: env.fileName,
+      documentHash: env.documentHash,
+      allSigners: env.signers.map((s) => s.name),
+      renewed,
+    };
   }
 
   /** Recibo conjunto: firma el sobre completo, incluidas las firmas de cada atestación. */

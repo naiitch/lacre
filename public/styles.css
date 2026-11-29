@@ -463,6 +463,18 @@ code { font-family: Consolas, "Cascadia Mono", monospace; }
   background: linear-gradient(180deg, rgba(235,245,252,.95), rgba(214,234,248,.95)); border: 1px solid rgba(27,116,196,.35);
 }
 .sign-box .actions { margin-top: 0; }
+.mail-box {
+  display: flex; flex-direction: column; gap: 10px; margin: 14px 0 0; padding: 10px 14px 14px;
+  border: 1px solid rgba(27,116,196,.3); border-radius: 10px; background: rgba(240,248,255,.9);
+}
+.mail-box legend { display: flex; align-items: center; gap: 6px; padding: 0 6px; font-weight: 600; color: #0f3a66; }
+.mail-box legend img { width: 20px; height: 20px; }
+.mail-box .note { margin: -4px 0 0; }
+.field span { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 2px; }
+textarea.aero-input { resize: vertical; min-height: 60px; }
+.sent { font-size: 12px; font-weight: 600; }
+.sent.ok { color: var(--green-dark); } .sent.bad { color: var(--red); }
+.env-card .actions img { width: 18px; height: 18px; }
 .empty { display: flex; gap: 14px; align-items: center; padding: 20px; border-radius: 12px; background: rgba(255,255,255,.85); border: 1px dashed rgba(0,40,70,.25); }
 .empty img { width: 48px; height: 48px; opacity: .8; }
 a.aero-btn { text-decoration: none; }

@@ -64,8 +64,13 @@ Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba
 - **Cerrar:** al firmar la última persona, el sobre se cierra con un **recibo conjunto** firmado que fija todas las atestaciones. Se verifica en *Verificar* como cualquier otro recibo.
 - **Seguimiento:** sección *Sobres* (lista guardada en el navegador de quien los crea): progreso, quién falta, copiar enlaces y descargar el recibo conjunto.
 - **Seguridad:** tokens guardados solo como hash y comparados en tiempo constante; errores iguales para enlaces inexistentes o falsos; cerrojo por sobre para que dos firmas simultáneas no se pisen; antes de cada firma se comprueba que el PDF guardado no ha cambiado.
-- **Límite:** el firmante se identifica por poseer su enlace (firma electrónica simple). No se envían emails: los enlaces se copian y se envían por el medio que prefieras.
-- API: `POST /envelopes`, `GET /envelopes/sign/:token[/pdf]`, `POST /envelopes/sign/:token`, `GET /envelopes/admin/:token[/pdf]`.
+- **Correo:** al crear el sobre se puede enviar a cada persona su enlace (con un mensaje opcional) y dar un email propio para recibir el resultado. Al completarse, todos reciben el **recibo conjunto adjunto**.
+  - **Recordatorios:** «Recordar a quien falta» genera enlaces **nuevos** para los pendientes (los anteriores dejan de funcionar: solo se guarda su hash) y los envía.
+  - **Modos:** con `SMTP_HOST` se envía de verdad (Gmail: `smtp.gmail.com`, 587 y una contraseña de aplicación); sin él, cada correo se guarda como `.eml` en `outbox/` (modo de prueba).
+  - Los enlaces se construyen con `APP_URL`, nunca con la cabecera `Host`, para que nadie pueda hacer que los correos apunten a otro dominio. Nombres y mensajes se escapan en el HTML y el asunto no admite saltos de línea.
+  - Si un envío falla, el sobre se crea igual y la interfaz indica a quién no llegó para copiar su enlace.
+- **Límite:** el firmante se identifica por poseer su enlace o su buzón (firma electrónica simple).
+- API: `POST /envelopes` (campos `signers`, `sendInvites`, `message`, `notifyEmail`), `GET /envelopes/sign/:token[/pdf]`, `POST /envelopes/sign/:token`, `GET /envelopes/admin/:token[/pdf]`, `POST /envelopes/admin/:token/remind`.
 
 ## Registro de auditoría
 - `audit/audit.log` (`AUDIT_LOG`): una entrada JSON por línea para cada inicio, análisis, firma, verificación y anclaje.
@@ -77,4 +82,4 @@ Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba
 - API: `GET /audit?limit=50`, `GET /audit/verify`, `POST /audit/anchor`, `POST /audit/check-proof`. En la interfaz, sección **Auditoría**.
 
 ## Pendiente
-OCR para PDFs escaneados, KMS/Vault, envío de invitaciones por email.
+OCR para PDFs escaneados, KMS/Vault, verificación de identidad del firmante (código por email/SMS).

@@ -3,3 +3,4 @@ keys/
 .env
 audit/
 envelopes/
+outbox/

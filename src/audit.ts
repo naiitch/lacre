@@ -26,7 +26,9 @@ export type AuditEvent =
   | "anchor"
   | "envelope_create"
   | "envelope_sign"
-  | "envelope_complete";
+  | "envelope_complete"
+  | "envelope_invite"
+  | "envelope_notify";
 export type AuditData = Record<string, string | number | boolean | null>;
 
 interface Unsigned {

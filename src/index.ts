@@ -4,6 +4,7 @@ import { AuditLog } from "./audit.js";
 import { AutoAnchor, autoAnchorConfig } from "./auto-anchor.js";
 import { EnvelopeStore } from "./envelopes.js";
 import { KeyStore } from "./keystore.js";
+import { createMailer } from "./mail.js";
 import { buildServer } from "./server.js";
 import { createTimestampClient } from "./timestamp.js";
 
@@ -31,10 +32,15 @@ const envelopes = new EnvelopeStore(process.env.ENVELOPES_DIR ?? "envelopes", ke
 const autoAnchor = new AutoAnchor(audit, timestamps, autoAnchorConfig());
 autoAnchor.start();
 
-const app = buildServer(keys, { logger: true, extractor, timestamps, audit, envelopes, autoAnchor });
+// Correo: SMTP si hay SMTP_HOST; si no, los mensajes se guardan como .eml en outbox/.
+const mailer = createMailer();
 const port = Number(process.env.PORT ?? 3000);
+const appUrl = process.env.APP_URL ?? `http://localhost:${port}`;
+
+const app = buildServer(keys, { logger: true, extractor, timestamps, audit, envelopes, autoAnchor, mailer, appUrl });
 await app.listen({ port, host: "127.0.0.1" });
 app.log.info(`Clave activa: ${kid}`);
+app.log.info(mailer.mode === "smtp" ? `Correo: SMTP ${process.env.SMTP_HOST}` : "Correo: modo bandeja local (outbox/), no se envía nada");
 
 // Al arrancar, contrastamos el registro con las pruebas externas: si falta el final, se avisa.
 const proofs = autoAnchor.checkProofs();

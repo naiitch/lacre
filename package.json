@@ -18,12 +18,14 @@
     "@fastify/static": "^11.0.0",
     "asn1js": "^4.1.0",
     "fastify": "^5.2.1",
+    "nodemailer": "^10.6.1",
     "pkijs": "^4.0.1",
     "unpdf": "^2.2.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/nodemailer": "^8.0.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^3.0.5"

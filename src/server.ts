@@ -9,6 +9,7 @@ import { analyzeDocument } from "./analysis.js";
 import type { Timestamp, TimestampService } from "./timestamp.js";
 import type { AnchorProof, AuditLog } from "./audit.js";
 import type { AutoAnchor } from "./auto-anchor.js";
+import { completedEmail, inviteEmail, type Mailer } from "./mail.js";
 import { verifyEnvelope, type EnvelopeStore, type SignerInput } from "./envelopes.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -63,6 +64,9 @@ export function buildServer(
     audit?: AuditLog;
     envelopes?: EnvelopeStore;
     autoAnchor?: AutoAnchor;
+    mailer?: Mailer;
+    /** URL pública para los enlaces de los correos. Nunca se toma de la cabecera Host. */
+    appUrl?: string;
   } = {},
 ): FastifyInstance {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: MAX_FILE_BYTES + MAX_FIELD_BYTES + 64 * 1024 });
@@ -80,6 +84,7 @@ export function buildServer(
   /** Qué IA está configurada y clave activa; la interfaz lo muestra en la barra lateral. */
   app.get("/status", async () => ({
     ai: opts.extractor?.info ?? (opts.extractor ? { provider: "custom", model: "?", local: true } : null),
+    mail: opts.mailer ? opts.mailer.mode : null,
     activeKid: keys.getActive().kid,
     maxFileBytes: MAX_FILE_BYTES,
   }));
@@ -153,6 +158,7 @@ export function buildServer(
   });
 
   // ---------------- Sobres (varios firmantes) ----------------
+  const appUrl = (opts.appUrl ?? "http://localhost:3000").replace(/\/+$/, "");
   const envelopes = () => {
     if (!opts.envelopes) throw httpError(503, "Sobres no configurados");
     return opts.envelopes;
@@ -168,15 +174,69 @@ export function buildServer(
     } catch {
       throw httpError(400, "Falta la lista de firmantes (campo 'signers', JSON)");
     }
-    const created = envelopes().create(file.data, file.name, signers as SignerInput[]);
+    const message = (fields.message ?? "").trim().slice(0, 1000) || undefined;
+    const created = envelopes().create(file.data, file.name, signers as SignerInput[], { notifyEmail: fields.notifyEmail });
     opts.audit?.append("envelope_create", {
       envelopeId: created.envelopeId,
       fileName: file.name,
       documentHash: created.documentHash,
       signers: created.signers.length,
     });
-    return reply.code(201).send(created);
+
+    let deliveries: Delivery[] | undefined;
+    if (fields.sendInvites === "true") {
+      if (!opts.mailer) throw httpError(503, "Correo no configurado");
+      const names = created.signers.map((s) => s.name);
+      deliveries = await sendInvites(created.envelopeId, file.name, created.documentHash, created.signers, names, message, false);
+    }
+    return reply.code(201).send({ ...created, deliveries });
   });
+
+  /** Recordatorio a quienes faltan: enlaces nuevos (los anteriores dejan de valer) y, si hay correo, se envían. */
+  app.post<TokenParams & { Body: { message?: unknown } }>("/envelopes/admin/:token/remind", async (req) => {
+    const r = envelopes().rotatePending(req.params.token);
+    const message = typeof req.body?.message === "string" ? req.body.message.trim().slice(0, 1000) || undefined : undefined;
+    const deliveries = opts.mailer
+      ? await sendInvites(r.envelopeId, r.fileName, r.documentHash, r.renewed, r.allSigners, message, true)
+      : undefined;
+    return { renewed: r.renewed.map((s) => ({ name: s.name, email: s.email, url: signLink(s.token) })), deliveries };
+  });
+
+  type Delivery = { email: string; sent: boolean; error?: string };
+  const signLink = (token: string) => `${appUrl}/#firmar=${token}`;
+
+  async function sendInvites(
+    envelopeId: string,
+    fileName: string,
+    documentHash: string,
+    to: { name: string; email: string; token: string }[],
+    allNames: string[],
+    message: string | undefined,
+    reminder: boolean,
+  ): Promise<Delivery[]> {
+    const results = await Promise.allSettled(
+      to.map((s) =>
+        opts.mailer!.send({
+          to: s.email,
+          ...inviteEmail({
+            signerName: s.name,
+            fileName,
+            documentHash,
+            link: signLink(s.token),
+            others: allNames.filter((n) => n !== s.name),
+            message,
+            reminder,
+          }),
+        }),
+      ),
+    );
+    return to.map((s, i) => {
+      const r = results[i]!;
+      const ok = r.status === "fulfilled";
+      opts.audit?.append("envelope_invite", { envelopeId, to: s.email, ok, reminder });
+      return ok ? { email: s.email, sent: true } : { email: s.email, sent: false, error: String((r as PromiseRejectedResult).reason?.message ?? r) };
+    });
+  }
 
   type TokenParams = { Params: { token: string } };
   app.get<TokenParams>("/envelopes/admin/:token", async (req) => envelopes().adminView(req.params.token));
@@ -197,6 +257,23 @@ export function buildServer(
     const a = result.attestation;
     opts.audit?.append("envelope_sign", { envelopeId: a.envelopeId, signer: a.signer.email, tsa: a.timestamp?.tsa ?? null });
     if (result.complete) opts.audit?.append("envelope_complete", { envelopeId: a.envelopeId, documentHash: a.documentHash });
+
+    // Documento completo: el recibo conjunto a cada firmante (y a quien creó el sobre).
+    // Si el correo falla, la firma ya está hecha: no la deshacemos.
+    if (result.completion && opts.mailer) {
+      const c = result.completion;
+      const recipients = [...c.signers, ...(c.notifyEmail ? [{ name: "", email: c.notifyEmail }] : [])];
+      const receiptJson = JSON.stringify(c.receipt, null, 2);
+      const names = c.signers.map((s) => s.name);
+      const sent = await Promise.allSettled(
+        recipients.map((r) => opts.mailer!.send({ to: r.email, ...completedEmail({ name: r.name || "hola", fileName: c.fileName, signers: names, receiptJson }) })),
+      );
+      opts.audit?.append("envelope_notify", {
+        envelopeId: a.envelopeId,
+        sent: sent.filter((s) => s.status === "fulfilled").length,
+        failed: sent.filter((s) => s.status === "rejected").length,
+      });
+    }
     return { signedAt: a.signedAt, timestamped: !!a.timestamp, complete: result.complete };
   });
 
