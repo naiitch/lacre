@@ -71,6 +71,56 @@ Para escalar el resto del sistema a la nube, cada pieza tiene su equivalente ges
 - Es **firma electrónica simple**: demuestra qué documento se firmó, cuándo y que no ha cambiado, pero no es una firma cualificada según eIDAS. El firmante se identifica por tener su enlace; para firma avanzada haría falta verificar su identidad (por ejemplo, con un código por correo o SMS).
 - El análisis de la IA es una ayuda y no sustituye leer el documento.
 
+## Arquitectura
+
+```mermaid
+flowchart LR
+  UI["Interfaz web<br/>HTML + JS sin framework"] -->|HTTP| API["Servidor<br/>Node.js + Fastify"]
+  API --> AN["Análisis<br/>texto · OCR · IA"]
+  API --> SG["Firma y verificación<br/>Ed25519"]
+  API --> EN["Sobres<br/>varios firmantes"]
+  API --> AU["Registro de auditoría<br/>encadenado"]
+  AN --> AI{{"Ollama (local)<br/>o Claude (nube)"}}
+  SG --> KP{{"Claves<br/>disco cifrado o Vault"}}
+  SG --> TSA{{"Autoridad de sellado<br/>RFC 3161"}}
+  EN --> SG
+  EN --> MAIL{{"Correo<br/>SMTP o bandeja local"}}
+  AU --> KP
+  AU --> TSA
+  AU --> EXT[("Pruebas fuera<br/>del servidor")]
+```
+
+Un solo servicio Node.js con módulos separados por responsabilidad. Cada dependencia externa (IA, claves, sellado, correo) se usa a través de una interfaz propia, de modo que se puede sustituir sin tocar el resto.
+
+| Módulo | Archivos | Responsabilidad |
+|---|---|---|
+| Servidor | `server.ts`, `index.ts` | API HTTP, validación de entradas y composición de los módulos según la configuración |
+| Firma | `signing.ts`, `canonical.ts` | Recibos firmados y su verificación |
+| Claves | `keystore.ts`, `vault-keystore.ts` | Firmar sin exponer la clave privada (disco o Vault) |
+| Sellado de tiempo | `timestamp.ts` | Pedir y verificar sellos RFC 3161 |
+| Sobres | `envelopes.ts`, `mail.ts` | Varios firmantes, enlaces, atestaciones e invitaciones |
+| Análisis | `analysis.ts`, `extraction.ts`, `ollama.ts`, `ocr.ts`, `quotes.ts` | Texto, OCR, extracción con IA y comprobación de citas |
+| Auditoría | `audit.ts`, `auto-anchor.ts` | Historial encadenado y anclajes externos |
+| Interfaz | `public/` | Aplicación web servida por el propio servidor |
+
+### Decisiones y por qué
+
+| Decisión | Motivo |
+|---|---|
+| **Node.js + TypeScript + Fastify** | Un solo lenguaje en servidor e interfaz, tipado estricto para código criptográfico, y Fastify por su validación de entradas y su rendimiento con subidas de archivos. |
+| **Interfaz sin framework** | Es una aplicación pequeña: sin paso de compilación ni dependencias de frontend que mantener. Todo el contenido externo se pinta como texto, nunca como HTML, para que un PDF no pueda inyectar código. |
+| **Ed25519** | Firmas cortas y rápidas, sin parámetros que configurar mal, y soportado de forma nativa por Node y por Vault. |
+| **JSON canónico** | El recibo se firma tras ordenar sus claves, así el mismo contenido produce siempre los mismos bytes y la verificación no depende de cómo se formateó el archivo. |
+| **Se firma la huella exacta del PDF, no el análisis** | La prueba no depende de la IA: el análisis puede equivocarse, la huella no. |
+| **Sello de tiempo sobre la firma (RFC 3161)** | La fecha la certifica un tercero de confianza en lugar del reloj del servidor. Solo se envía un hash: el documento no sale del equipo. |
+| **Claves detrás de una interfaz (`KeyProvider`)** | El resto del sistema pide "firma esto" y nunca ve la clave privada. Por eso pasar de clave en disco a Vault no cambió la lógica de firma. Las claves públicas se archivan para siempre, así ningún recibo antiguo deja de verificarse. |
+| **IA detrás de una interfaz (`Extractor`)** | Ollama y Claude son intercambiables por configuración. Las citas se comprueban fuera del modelo, contra el texto real, porque no se debe confiar en lo que devuelve la IA. |
+| **OCR solo si el PDF no tiene texto** | Si existe capa de texto se usa tal cual, para seguir detectando texto oculto, que el OCR no vería. |
+| **Registro de auditoría en archivo, encadenado y firmado** | Cualquier cambio en una entrada rompe la cadena. Una cola garantiza el orden aunque lleguen eventos a la vez. Los anclajes con sello de tiempo, copiados fuera del servidor, cubren el único caso que la cadena no detecta: que se borre el final. |
+| **Almacenamiento en archivos, sin base de datos** | Para el volumen de un despacho o una pyme basta, y simplifica la instalación y las copias de seguridad. Cada almacén está aislado en su módulo, así que pasar a una base de datos o a almacenamiento de objetos no afecta al resto. |
+| **Secretos de los enlaces solo como hash** | Si alguien obtiene los archivos del servidor, no puede firmar en nombre de nadie. Los enlaces tampoco aparecen en los logs. |
+| **Tests sin red y CI en cada cambio** | Los servicios externos (IA, autoridad de sellado, correo, Vault) se simulan o se usan con respuestas reales guardadas, así los tests son rápidos y deterministas. |
+
 ## Requisitos
 
 - **Node.js 24** o superior: `node -v`
