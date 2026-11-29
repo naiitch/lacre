@@ -1,88 +1,146 @@
-# firma-docs (MVP)
+# Sello · firma y verificación de documentos
 
-Firma y verificación de PDFs con Ed25519, con análisis previo por IA (local y gratis por defecto).
+[![CI](https://github.com/naiitch/firma-docs/actions/workflows/ci.yml/badge.svg)](https://github.com/naiitch/firma-docs/actions/workflows/ci.yml)
 
-## Arrancar
+Sube un PDF, deja que una IA local te señale los riesgos, fírmalo y obtén un recibo que cualquiera puede verificar. También permite que firmen varias personas.
+
+## Requisitos
+
+- **Node.js 24** o superior: `node -v`
+- **Ollama** (opcional, para el análisis con IA): https://ollama.com
+
+## Puesta en marcha
+
+**1. Instala las dependencias**
+
 ```powershell
 npm install
-copy .env.example .env   # y edita la passphrase
+```
+
+**2. Crea tu configuración**
+
+```powershell
+copy .env.example .env
+```
+
+Abre `.env` y cambia `SIGNING_KEY_PASSPHRASE` por una frase larga (16 caracteres como mínimo). Protege la clave de firma: **si la pierdes, no podrás seguir firmando con la misma clave**.
+
+**3. (Opcional) Prepara la IA local**
+
+```powershell
+ollama pull qwen3.5:4b
+```
+
+Con 8 GB de RAM, `qwen3.5:4b` funciona (unos 7 minutos por página, sin GPU). Con 32 GB usa un modelo mayor, por ejemplo `gemma3:12b`, y cámbialo en `OLLAMA_MODEL`.
+
+**4. Arranca**
+
+```powershell
 npm run dev
 ```
 
-Abre http://localhost:3000 para usar la interfaz.
+Abre **http://localhost:3000**.
 
-[![CI](https://github.com/naiitch/firma-docs/actions/workflows/ci.yml/badge.svg)](https://github.com/naiitch/firma-docs/actions/workflows/ci.yml) En cada push, GitHub Actions comprueba los tipos, pasa los tests (sin red) y busca secretos con gitleaks.
+La primera vez se crea la clave de firma en `keys/`. Haz una copia de seguridad de esa carpeta.
 
-## Interfaz
-Estilo Aero (Vista / Frutiger Aero), heredado de archivo-aero: ventana de cristal, navegación lateral, gadgets de reloj, IA activa e historial.
-- **Firmar:** elegir PDF (la huella SHA-256 se calcula en el navegador) → análisis con IA → confirmar lectura → recibo descargable.
-- **Verificar:** PDF + recibo → íntegro / modificado / recibo alterado.
-- **Claves:** claves públicas con la activa marcada.
-- Todo lo que viene de la IA se pinta con `textContent`: un PDF no puede inyectar HTML.
-- Accesible: enlace para saltar al contenido, foco visible, modo opaco, `prefers-reduced-motion` y `prefers-reduced-transparency`.
-- Los iconos y el fondo de `public/assets/` vienen de archivo-aero y son de terceros: no uses el repositorio en público sin sustituirlos.
+## Cómo se usa
 
-## API
-| Método | Ruta | Cuerpo (multipart) | Respuesta |
-|---|---|---|---|
-| POST | `/sign` | `file` (PDF, máx. 10 MB) | Recibo JSON firmado |
-| POST | `/verify` | `file` + `receipt` (JSON) | `{ valid: true, ... }` o `{ valid: false, reason }` |
-| GET | `/keys` | — | Claves públicas por `kid` |
-| POST | `/analyze` | `file` (PDF) | Análisis (200) o `needs_review` (422) |
+| Sección | Qué haces |
+|---|---|
+| **Firmar** | Eliges un PDF, opcionalmente lo analizas con IA, confirmas que lo has leído y descargas el **recibo** (`.json`). Guárdalo junto al PDF. |
+| **Firmar con varias personas** | Desde *Firmar*, añades el nombre y el email de cada firmante. Cada uno recibe un enlace propio; cuando han firmado todos, se genera un **recibo conjunto**. |
+| **Sobres** | Ves quién ha firmado y quién falta, envías recordatorios y descargas el recibo conjunto. |
+| **Verificar** | Subes un PDF y su recibo y te dice si el documento está íntegro, quién lo firmó y cuándo. |
+| **Auditoría** | Historial de todo lo que ha pasado, con comprobación de que nadie lo ha alterado. |
+| **Claves** | Claves públicas para que otros verifiquen tus firmas. |
 
-Motivos de fallo al verificar: `recibo_mal_formado`, `version_no_soportada`, `clave_desconocida`, `firma_invalida` (recibo alterado), `documento_modificado`.
+## Configuración opcional
 
-## Análisis con IA
-| `EXTRACTOR` | Coste | Dónde corre | Lee |
-|---|---|---|---|
-| `ollama` (por defecto) | Gratis | Tu equipo, los datos no salen | Texto extraído del PDF |
-| `claude` | De pago | API de Anthropic (`claude-opus-5-5`, `EXTRACTION_MODEL`) | El PDF directamente |
+Todo se configura en `.env`. En `.env.example` están todas las opciones comentadas.
 
-- **Cambiar de ordenador:** solo cambia `OLLAMA_MODEL` en `.env` (y haz `ollama pull <modelo>`). El contexto se calcula según el tamaño del documento y la salida está acotada, así que no hay más que ajustar.
-- Cada dato lleva una **cita literal**; se comprueba contra el texto real del PDF y las que no aparecen salen en `unverifiedQuotes` (señal de alucinación).
-- El texto que parezca una instrucción para la IA (incluido texto oculto) se devuelve en `suspiciousContent`.
-- Si la salida no valida tras un reintento, o el documento es demasiado largo para el modelo local → `needs_review`. Nunca se trunca en silencio.
-- El análisis **no se firma**: es ayuda para revisar. Lo que se firma son los bytes del documento.
-- **PDF escaneados (OCR):** si el PDF apenas tiene texto, cada página se renderiza y se reconoce con **Tesseract** (tesseract.js, local: el documento no sale del equipo). La primera vez se descarga el modelo de español (~20 MB) a `.cache/tesseract`. Si el PDF tiene texto, no se hace OCR, para seguir detectando texto oculto. La interfaz marca los escaneados con su confianza, y la comprobación de citas tolera errores sueltos de reconocimiento (una letra por cada 5, el 85 % de las palabras en orden) sin aceptar citas inventadas. Configuración: `OCR_*` en `.env.example`. Probar: `npm run sample:scanned` y `npm run analyze -- samples/contrato-escaneado.pdf`.
+### IA de pago (Claude) en lugar de Ollama
 
-Probar: `npm run sample:pdf` y luego `npm run analyze -- samples/contrato-prueba.pdf`.
+```
+EXTRACTOR=claude
+ANTHROPIC_API_KEY=sk-ant-...
+```
 
-## Diseño
-- Se firma el **JSON canónico** del recibo (hash SHA-256 de los bytes exactos, tamaño, nombre, fecha, `kid`). Alterar cualquier campo invalida la firma.
-- **Claves:** con `VAULT_ADDR`, la privada Ed25519 vive en **HashiCorp Vault** (Transit, no exportable) y Sello solo pide firmas; sin él, va cifrada (AES-256-CBC, PKCS#8) en `keys/`. Las públicas de ambos modos se archivan para siempre en `keys/public/`, así los recibos siguen verificándose tras rotar o cambiar de modo. Guía en [docs/vault.md](docs/vault.md).
-- Tipo de archivo validado por bytes (`%PDF-`), no por extensión.
+### Enviar las invitaciones por correo
 
-## Sello de tiempo (RFC 3161)
-- Al firmar, se pide a una autoridad de sellado (TSA) un sello sobre el **SHA-256 de la firma Ed25519** (como CAdES-T). A la TSA solo le llega ese hash.
-- Por defecto DigiCert y, si falla, FreeTSA (`TSA_URLS`, separadas por comas; `off` para desactivar). Si ninguna responde, se firma igualmente y el recibo sale sin sello.
-- El sello va en `receipt.timestamp` (`tsa`, `genTime`, `token` en DER base64), fuera de lo firmado: no se puede falsificar (debe cuadrar con la firma y estar firmado por la TSA); como mucho se puede quitar.
-- `/verify` devuelve `timestamp`: `null` (sin sello), `{ valid: false, reason }` o `{ valid: true, genTime, trusted, tsaName, clockSkew }`.
-  - `trusted`: la cadena del certificado de la TSA llega a una raíz de `tsa-roots/` (incluida: DigiCert Trusted Root G4, exportada del almacén de Windows).
-  - `clockSkew`: la hora del servidor y la de la TSA difieren más de 10 minutos.
-- La verificación de sellos no necesita conexión.
+Sin configurar nada, los correos **no se envían**: se guardan como `.eml` en `outbox/` para que puedas revisarlos. Para enviarlos de verdad (ejemplo con Gmail y una [contraseña de aplicación](https://myaccount.google.com/apppasswords)):
 
-## Varios firmantes (sobres)
-- **Crear:** en *Firmar*, elige un PDF → «Firmar con varias personas» → nombre y email de cada firmante (1–10). Cada uno recibe un enlace propio `/#firmar=<token>`; el secreto va tras `#`, así que no llega a los logs del servidor ni en el Referer.
-- **Firmar:** la persona abre su enlace, ve el PDF y su huella, escribe su nombre (debe coincidir con el de la invitación) y acepta el consentimiento. El servidor emite una **atestación** Ed25519 con su nombre, email, la huella del PDF y la hora, sellada con RFC 3161.
-- **Cerrar:** al firmar la última persona, el sobre se cierra con un **recibo conjunto** firmado que fija todas las atestaciones. Se verifica en *Verificar* como cualquier otro recibo.
-- **Seguimiento:** sección *Sobres* (lista guardada en el navegador de quien los crea): progreso, quién falta, copiar enlaces y descargar el recibo conjunto.
-- **Seguridad:** tokens guardados solo como hash y comparados en tiempo constante; errores iguales para enlaces inexistentes o falsos; cerrojo por sobre para que dos firmas simultáneas no se pisen; antes de cada firma se comprueba que el PDF guardado no ha cambiado.
-- **Correo:** al crear el sobre se puede enviar a cada persona su enlace (con un mensaje opcional) y dar un email propio para recibir el resultado. Al completarse, todos reciben el **recibo conjunto adjunto**.
-  - **Recordatorios:** «Recordar a quien falta» genera enlaces **nuevos** para los pendientes (los anteriores dejan de funcionar: solo se guarda su hash) y los envía.
-  - **Modos:** con `SMTP_HOST` se envía de verdad (Gmail: `smtp.gmail.com`, 587 y una contraseña de aplicación); sin él, cada correo se guarda como `.eml` en `outbox/` (modo de prueba).
-  - Los enlaces se construyen con `APP_URL`, nunca con la cabecera `Host`, para que nadie pueda hacer que los correos apunten a otro dominio. Nombres y mensajes se escapan en el HTML y el asunto no admite saltos de línea.
-  - Si un envío falla, el sobre se crea igual y la interfaz indica a quién no llegó para copiar su enlace.
-- **Límite:** el firmante se identifica por poseer su enlace o su buzón (firma electrónica simple).
-- API: `POST /envelopes` (campos `signers`, `sendInvites`, `message`, `notifyEmail`), `GET /envelopes/sign/:token[/pdf]`, `POST /envelopes/sign/:token`, `GET /envelopes/admin/:token[/pdf]`, `POST /envelopes/admin/:token/remind`.
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=tu-cuenta@gmail.com
+SMTP_PASS=<contraseña de aplicación>
+MAIL_FROM=Sello <tu-cuenta@gmail.com>
+APP_URL=https://la-direccion-publica-de-sello
+```
 
-## Registro de auditoría
-- `audit/audit.log` (`AUDIT_LOG`): una entrada JSON por línea para cada inicio, análisis, firma, verificación y anclaje.
-- Cada entrada lleva el hash de la anterior y se firma con la clave Ed25519 activa (con su `kid`, así sobrevive a rotaciones). Modificar, borrar, insertar o reordenar entradas rompe la cadena; reescribirla entera exige la clave privada.
-- **Anclajes:** `POST /audit/anchor` sella la cabeza con la TSA y devuelve una prueba. Guárdala fuera del servidor: es lo único que delata que alguien borró el final del registro (`POST /audit/check-proof`).
-- **Anclaje automático:** el servidor ancla solo cada `AUDIT_ANCHOR_EVERY_MIN` minutos (60) si hubo actividad, cada `AUDIT_ANCHOR_EVERY_EVENTS` eventos (20) y al cerrarse cada sobre. Si la TSA no responde, la actividad queda pendiente y se reintenta en el siguiente disparo. El botón manual pasa por el mismo mecanismo (sin solaparse).
-- **Pruebas fuera del servidor:** cada anclaje se copia a `AUDIT_ANCHOR_DIR` (p. ej. una carpeta sincronizada u otro disco) como `anclaje-<seq>-<fecha>.json` y `ultimo-anclaje.json`. Al arrancar y en la sección *Auditoría* se contrastan todas con el registro: si alguien borra o reescribe el final, la interfaz muestra «Falta el final del registro» aunque la cadena restante sea coherente. `GET /audit/auto` devuelve el estado.
-- Privacidad: solo hashes, nombres de archivo, `kid`s y resultados. Nunca contenido del documento ni datos de quien usa la web.
-- API: `GET /audit?limit=50`, `GET /audit/verify`, `POST /audit/anchor`, `POST /audit/check-proof`. En la interfaz, sección **Auditoría**.
+`APP_URL` es la dirección que aparecerá en los enlaces de los correos.
 
-## Pendiente
-Verificación de identidad del firmante (código por email/SMS).
+### Guardar las pruebas de auditoría fuera del equipo
+
+Sello sella periódicamente su historial con una autoridad externa. Para que esas pruebas sirvan si alguien borra el historial, guárdalas en otro sitio (otro disco, una carpeta sincronizada en la nube…):
+
+```
+AUDIT_ANCHOR_DIR=D:/copias/sello-anclajes
+```
+
+### Clave de firma en HashiCorp Vault (producción)
+
+En lugar de guardar la clave cifrada en disco, puede vivir en Vault sin salir nunca de él:
+
+```
+VAULT_ADDR=http://127.0.0.1:8200
+VAULT_TOKEN=<token>
+```
+
+Los pasos están en [docs/vault.md](docs/vault.md).
+
+### Documentos escaneados (OCR)
+
+No hay que configurar nada: si un PDF no tiene texto, Sello lo lee con OCR en tu equipo. La primera vez descarga el modelo de español (unos 20 MB).
+
+## Probar con documentos de ejemplo
+
+```powershell
+npm run sample:pdf
+```
+
+```powershell
+npm run sample:scanned
+```
+
+Crean `samples/contrato-prueba.pdf` (con una instrucción oculta para la IA, que debería detectarse) y `samples/contrato-escaneado.pdf` (solo imagen, para el OCR). Puedes subirlos en la interfaz o analizarlos desde la terminal:
+
+```powershell
+npm run analyze -- samples/contrato-prueba.pdf
+```
+
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Arranca Sello y lo reinicia al cambiar el código |
+| `npm start` | Arranca Sello |
+| `npm test` | Pasa los tests |
+| `npm run typecheck` | Comprueba los tipos |
+| `npm run analyze -- <pdf>` | Analiza un PDF con la IA desde la terminal |
+
+## Problemas frecuentes
+
+| Síntoma | Solución |
+|---|---|
+| `Falta SIGNING_KEY_PASSPHRASE` | No existe `.env` o no tiene la frase. Repite el paso 2. |
+| No arranca tras cambiar la frase | La clave de `keys/` se cifró con la frase anterior. Vuelve a ponerla. |
+| «IA no configurada» o el análisis falla | Comprueba que Ollama está abierto y que descargaste el modelo de `OLLAMA_MODEL`. |
+| El análisis tarda mucho | Es normal sin GPU. Puedes firmar sin analizar o usar un modelo más pequeño. |
+| El recibo sale «sin sello» | No hubo conexión con la autoridad de sellado. La firma es válida igualmente. |
+| Los correos no llegan | Sin `SMTP_HOST` se guardan en `outbox/`. Si usas Gmail, necesitas una contraseña de aplicación. |
+| Error al usar Vault | Vault tiene que estar arrancado y desprecintado antes de arrancar Sello. |
+
+## Qué validez tiene
+
+Es **firma electrónica simple**: demuestra qué documento se firmó, cuándo (con sello de tiempo de una autoridad externa) y que no ha cambiado. No es una firma cualificada según eIDAS. El análisis de la IA es una ayuda y no sustituye leer el documento.
