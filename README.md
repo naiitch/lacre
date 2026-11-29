@@ -4,6 +4,73 @@
 
 Firma y verificación de documentos PDF, con sello de tiempo, firma por varias personas, análisis previo con IA local y registro de auditoría.
 
+## El proyecto
+
+### Problema y objetivo
+
+Los contratos y presupuestos se intercambian por correo o mensajería sin forma de demostrar después qué versión se firmó, cuándo y si se ha modificado. Además, rara vez se leen enteros antes de firmar, y las plataformas de firma comerciales cobran por documento y custodian las claves y los datos.
+
+Lacre permite **revisar un documento con ayuda de una IA, firmarlo y demostrar más tarde que no ha cambiado**, sin depender de un tercero para verificarlo.
+
+### Tipo de producto
+
+Aplicación web con API, pensada para autónomos, pymes, gestorías y equipos que necesitan firmar o hacer firmar documentos y conservar una prueba verificable. Funciona en local o en un servidor propio.
+
+### Flujos
+
+**Uso**
+1. Se sube un PDF. Si es un escaneado, se reconoce el texto con OCR.
+2. La IA extrae partes, importes, fechas y cláusulas de riesgo, cada dato con su cita literal comprobada contra el documento, y avisa de instrucciones ocultas dirigidas a la IA.
+3. Se firma (una persona) o se crea un sobre con varios firmantes, que reciben un enlace propio por correo.
+4. Se obtiene un recibo firmado y sellado en el tiempo por una autoridad externa.
+5. Cualquiera puede verificar el PDF con su recibo.
+
+**Gestión**
+- Seguimiento de sobres: quién ha firmado, recordatorios y recibo conjunto.
+- Registro de auditoría encadenado, con anclajes periódicos guardados fuera del servidor.
+- Claves de firma con rotación, en disco cifradas o en HashiCorp Vault.
+
+### IA: local hoy, escalable a la nube
+
+Actualmente el análisis se hace con **IA local** (Ollama), gratis y sin que los documentos salgan del equipo. El diseño separa el análisis del resto del sistema, así que **pasar a la nube es un cambio de configuración**, no de código:
+
+| | Local (actual) | Nube |
+|---|---|---|
+| Motor | Ollama (`qwen3.5:4b` en 8 GB; 8–14B con 32 GB) | Claude por API (`EXTRACTOR=claude`) |
+| Coste | Gratis | Por documento analizado |
+| Privacidad | El documento no sale del equipo | El documento se envía al proveedor |
+| Velocidad | Minutos por página sin GPU | Segundos |
+| PDF escaneados | OCR local con Tesseract | El modelo lee el PDF directamente |
+
+Para escalar el resto del sistema a la nube, cada pieza tiene su equivalente gestionado:
+
+| Pieza | Local / autoalojado | Nube |
+|---|---|---|
+| Servidor | Node.js en el propio equipo | Cualquier PaaS con Node (contenedor) |
+| Claves de firma | Disco cifrado o Vault | Vault gestionado o un KMS |
+| Documentos y sobres | Carpetas locales | Almacenamiento de objetos (S3 o similar) |
+| Correo | Bandeja local o SMTP | Servicio de correo transaccional |
+| Pruebas de auditoría | Carpeta en otro disco | Almacenamiento externo con retención |
+
+### Riesgos previstos y cómo se resuelven
+
+| Riesgo | Solución |
+|---|---|
+| Robo de la clave de firma | Clave cifrada; en producción, dentro de Vault sin posibilidad de exportarla |
+| Recibos antiguos que dejan de verificarse al cambiar de clave | Las claves públicas se conservan para siempre, identificadas en cada recibo |
+| Discusión sobre la fecha de la firma | Sello de tiempo RFC 3161 de una autoridad externa (DigiCert) |
+| Documento o recibo alterados | La verificación compara la huella exacta del PDF y la firma de todos los datos del recibo |
+| La IA inventa datos | Cada dato lleva una cita que se comprueba contra el texto real; las que no aparecen se marcan |
+| Instrucciones ocultas en el PDF para manipular a la IA | El contenido se trata como datos y las instrucciones se muestran como aviso |
+| Manipulación del historial | Registro encadenado y firmado, con anclajes externos que delatan incluso que se borre el final |
+| Enlaces de firma filtrados | Secretos guardados solo como hash, fuera de los logs, y renovables con cada recordatorio |
+| Firmas simultáneas en un mismo sobre | Las firmas de un sobre se procesan de una en una |
+
+### Limitaciones
+
+- Es **firma electrónica simple**: el firmante se identifica por tener su enlace. Para firma avanzada haría falta verificar la identidad (por ejemplo, con un código por correo o SMS).
+- El análisis de la IA es una ayuda y no sustituye leer el documento.
+
 ## Requisitos
 
 - **Node.js 24** o superior: `node -v`
