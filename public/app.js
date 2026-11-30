@@ -54,7 +54,7 @@ async function api(path, { file, fields = {}, method = "POST" } = {}) {
 
 /* ========================= Navegación ========================= */
 const VIEW_NAMES = {
-  sign: "Firmar", envelopes: "Sobres", verify: "Verificar", audit: "Auditoría",
+  sign: "Firmar", envelopes: "Sobres", verify: "Verificar", audit: "Historial",
   keys: "Claves", about: "Cómo funciona", signer: "Invitación de firma",
 };
 
@@ -80,6 +80,7 @@ function showView(name, { record = true } = {}) {
     else btn.removeAttribute("aria-current");
   }
   for (const v of $$(".view")) v.hidden = v.dataset.view !== name;
+  $("#main").scrollTop = 0; // cada sección empieza arriba, sin heredar el desplazamiento de la anterior
   $("#crumb").textContent = VIEW_NAMES[name];
   if (name === "keys") loadKeys();
   if (name === "envelopes") loadEnvelopes();
@@ -704,84 +705,83 @@ $("#btn-verify").addEventListener("click", async () => {
 
 /* ========================= Auditoría ========================= */
 const EVENT_LABELS = {
-  service_start: ["Inicio del servicio", "equipo.svg"],
+  service_start: ["Lacre se puso en marcha", "equipo.svg"],
   sign: ["Firma", "documento.svg"],
   verify: ["Verificación", "escudo.svg"],
-  analyze: ["Análisis con IA", "analizar.svg"],
-  anchor: ["Anclaje", "reloj.svg"],
+  analyze: ["Revisión con IA", "analizar.svg"],
+  anchor: ["Certificación", "reloj.svg"],
   envelope_create: ["Sobre creado", "correo.svg"],
-  envelope_sign: ["Firma en sobre", "firmantes.svg"],
-  envelope_complete: ["Sobre completo", "escudo-ok.svg"],
-  envelope_invite: ["Invitación", "correo.svg"],
-  envelope_notify: ["Aviso final", "correo.svg"],
+  envelope_sign: ["Firma en un sobre", "firmantes.svg"],
+  envelope_complete: ["Sobre completado", "escudo-ok.svg"],
+  envelope_invite: ["Invitación enviada", "correo.svg"],
+  envelope_notify: ["Recibo enviado", "correo.svg"],
 };
 const CHAIN_FAILURES = {
-  linea_ilegible: "una línea está dañada",
-  secuencia_rota: "falta una entrada o se ha insertado otra",
-  enlace_roto: "una entrada no enlaza con la anterior (orden alterado)",
-  hash_incorrecto: "el contenido de una entrada ha sido modificado",
-  clave_desconocida: "una entrada está firmada con una clave ajena",
-  firma_invalida: "la firma de una entrada no es válida",
-  anclaje_invalido: "un sello de anclaje no corresponde",
+  linea_ilegible: "un registro está dañado",
+  secuencia_rota: "falta un registro o se ha añadido uno",
+  enlace_roto: "se ha cambiado el orden de los registros",
+  hash_incorrecto: "se ha modificado el contenido de un registro",
+  clave_desconocida: "hay un registro que no ha creado Lacre",
+  firma_invalida: "hay un registro falsificado",
+  anclaje_invalido: "una certificación no corresponde con el historial",
 };
 
 function eventDetail(e) {
   const d = e.data;
   switch (e.event) {
-    case "sign": return `${d.fileName} · ${d.tsa ? "con sello" : "sin sello"}`;
-    case "verify": return `${d.result === "valido" ? "✓ íntegro" : `✗ ${d.result}`} · sello: ${d.timestamp ?? "—"}`;
-    case "analyze": return `${d.status === "ok" ? "✓" : "⚠"} ${d.status} · ${d.model ?? ""}`;
-    case "anchor": return `Hasta #${d.headSeq} sellado por ${tsaHost(d.tsa)}`;
+    case "sign": return `${d.fileName}${d.tsa ? " · hora certificada" : ""}`;
+    case "verify": return d.result === "valido" ? "Documento íntegro" : "Documento no válido";
+    case "analyze": return d.status === "ok" ? "Completada" : "No se pudo completar";
+    case "anchor": return `Historial certificado hasta la operación nº ${d.headSeq}`;
     case "envelope_create": return `${d.fileName} · ${d.signers} firmantes`;
-    case "envelope_sign": return `${d.signer} · ${d.tsa ? "con sello" : "sin sello"}`;
-    case "envelope_complete": return `Sobre ${String(d.envelopeId).slice(0, 8)}… cerrado`;
-    case "envelope_invite": return `${d.reminder ? "Recordatorio" : "Invitación"} a ${d.to} · ${d.ok ? "✓ enviada" : "✗ falló"}`;
-    case "envelope_notify": return `Recibo enviado a ${d.sent} persona(s)${d.failed ? ` · ${d.failed} fallaron` : ""}`;
-    case "service_start": return `Clave ${String(d.kid).slice(0, 8)}… · IA ${d.ai ?? "—"}`;
+    case "envelope_sign": return d.signer;
+    case "envelope_complete": return "Han firmado todas las personas";
+    case "envelope_invite": return `${d.reminder ? "Recordatorio" : "Invitación"} a ${d.to}${d.ok ? "" : " · no se pudo enviar"}`;
+    case "envelope_notify": return `A ${d.sent} persona(s)${d.failed ? ` · ${d.failed} sin entregar` : ""}`;
     default: return "";
   }
 }
 
-const fmtShort = (iso) => new Date(iso).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fmtShort = (iso) => new Date(iso).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 async function loadAudit() {
   const { ok, data } = await api("/audit?limit=100", { method: "GET" });
-  if (!ok) return $("#audit-rows").replaceChildren(h("tr", {}, h("td", { colspan: 5 }, data.message ?? "No disponible")));
+  if (!ok) return $("#audit-rows").replaceChildren(h("tr", {}, h("td", { colspan: 4 }, data.message ?? "No disponible")));
   $("#audit-rows").replaceChildren(...data.entries.map((e) => {
     const [label, ico] = EVENT_LABELS[e.event] ?? [e.event, "info.svg"];
-    return h("tr", {},
+    return h("tr", { title: `Huella del registro: ${e.hash}` },
       h("td", { class: "num" }, e.seq),
       h("td", {}, h("time", { datetime: e.at, title: fmtDateSec(e.at) }, fmtShort(e.at))),
       h("td", {}, h("span", { class: "evt" }, icon(ico), label)),
-      h("td", {}, eventDetail(e)),
-      h("td", {}, h("code", { title: e.hash }, `${e.hash.slice(0, 10)}…`)));
+      h("td", {}, eventDetail(e)));
   }));
 }
 
+/** Pinta el estado en la franja superior: icono pequeño, una frase y una explicación. */
+function setAuditStatus(kind, title, text, techRows) {
+  $(".status-strip").dataset.state = kind; // ok | bad | busy
+  $("#audit-health").replaceChildren(
+    icon(kind === "bad" ? "escudo-error.svg" : "escudo-ok.svg", "status-icon"),
+    h("div", {}, h("h3", {}, title), h("p", {}, text), techRows && techDetails(techRows)));
+}
+
 async function checkAudit() {
-  const box = $("#audit-health");
-  box.replaceChildren(h("div", { class: "health" }, h("div", { class: "aero-progress is-indeterminate" }, h("span"))));
+  setAuditStatus("busy", "Comprobando el historial…", "Un momento.");
   const [{ data }, { data: auto }] = await Promise.all([api("/audit/verify", { method: "GET" }), api("/audit/auto", { method: "GET" })]);
-  // La cadena puede ser coherente y aun así faltar el final: eso solo lo delatan las pruebas externas.
+  // El historial puede parecer coherente y aun así faltarle el final: eso solo lo delatan los justificantes externos.
   const missing = auto?.proofs?.problems ?? [];
   if (data.valid && missing.length) {
     const firstSeq = Math.min(...missing.map((m) => m.seq ?? Infinity));
-    box.replaceChildren(h("div", { class: "verdict invalid", role: "alert" }, icon("escudo-error.svg", "seal"),
-      h("div", {}, h("h3", {}, "Falta el final del registro"),
-        h("p", {}, `La cadena que queda es coherente (${data.entries} eventos), pero una prueba guardada fuera demuestra que existía la entrada #${firstSeq} y ya no está o ha cambiado. Alguien ha borrado o reescrito el final.`))));
-    return;
+    return setAuditStatus("bad", "Faltan operaciones recientes",
+      `Un justificante guardado fuera demuestra que existía la operación nº ${firstSeq} y ya no está o ha cambiado: alguien ha borrado o alterado el final del historial.`);
   }
-  box.replaceChildren(data.valid
-    ? h("div", { class: "verdict" }, icon("escudo-ok.svg", "seal"),
-        h("div", {}, h("h3", {}, "Cadena íntegra"),
-          h("dl", { class: "kv" },
-            h("dt", {}, "Eventos"), h("dd", {}, data.entries),
-            h("dt", {}, "Anclajes"), h("dd", {}, data.anchors),
-            h("dt", {}, "Último anclaje"), h("dd", {}, data.lastAnchorAt ? fmtDateSec(data.lastAnchorAt) : "nunca: ancla para proteger también el final"),
-            h("dt", {}, "Cabeza"), h("dd", {}, h("code", { title: data.headHash }, short(data.headHash))))))
-    : h("div", { class: "verdict invalid", role: "alert" }, icon("escudo-error.svg", "seal"),
-        h("div", {}, h("h3", {}, `Cadena rota en la entrada #${data.brokenAt}`),
-          h("p", {}, `Motivo: ${CHAIN_FAILURES[data.reason] ?? data.reason}. El registro ha sido manipulado o dañado a partir de ese punto.`))));
+  if (!data.valid) {
+    return setAuditStatus("bad", "El historial ha sido alterado",
+      `A partir de la operación nº ${data.brokenAt} no es fiable: ${CHAIN_FAILURES[data.reason] ?? data.reason}.`);
+  }
+  setAuditStatus("ok", "Historial intacto",
+    `${data.entries} operaciones registradas. Nadie ha modificado ni borrado ninguna.`,
+    [["Última huella", data.headHash], ["Certificaciones", String(data.anchors)]]);
 }
 
 $("#btn-audit-verify").addEventListener("click", () => { checkAudit(); loadAutoAnchor(); });
@@ -791,51 +791,44 @@ const ago = (iso) => {
   return min < 1 ? "hace un momento" : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} días`;
 };
 
+/** Datos de la certificación automática, en una sola línea de hechos. */
 async function loadAutoAnchor() {
   const box = $("#audit-auto");
   const { ok, data } = await api("/audit/auto", { method: "GET" });
   if (!ok || !data.enabled) return box.replaceChildren();
   const c = data.config;
-  const rules = [
-    c.everyMinutes > 0 && `cada ${c.everyMinutes} min`,
-    c.everyEvents > 0 && `cada ${c.everyEvents} eventos`,
-    c.onEnvelopeComplete && "al cerrar cada sobre",
-  ].filter(Boolean).join(" · ") || "desactivado";
-
+  const when = [
+    c.everyMinutes > 0 && (c.everyMinutes === 60 ? "cada hora" : `cada ${c.everyMinutes} min`),
+    c.everyEvents > 0 && `cada ${c.everyEvents} operaciones`,
+    c.onEnvelopeComplete && "al completar un sobre",
+  ].filter(Boolean);
   const p = data.proofs;
-  const proofsLine = !c.proofsDir
-    ? h("span", { class: "ts warn" }, "⚠ Sin carpeta externa (AUDIT_ANCHOR_DIR): las pruebas solo quedan en el registro, que es justo lo que podría borrarse.")
-    : p && p.problems.length
-      ? h("span", { class: "ts bad" }, `✗ ${p.problems.length} de ${p.total} pruebas no cuadran: falta o ha cambiado el final del registro`)
-      : h("span", { class: "ts ok" }, p?.total === 1
-        ? `✓ 1 prueba en ${c.proofsDir}, presente en el registro`
-        : `✓ ${p?.total ?? 0} pruebas en ${c.proofsDir}, todas presentes`);
-
-  box.replaceChildren(h("section", { class: "auto-card", "aria-label": "Anclaje automático" },
-    h("header", {}, icon("reloj.svg"), h("h3", {}, "Anclaje automático"), h("span", { class: "badge" }, "activo")),
-    h("dl", { class: "kv" },
-      h("dt", {}, "Cuándo"), h("dd", {}, rules),
-      h("dt", {}, "Último"), h("dd", {}, data.lastAnchorAt ? `${ago(data.lastAnchorAt)} · hasta la entrada #${data.lastAnchorSeq}` : "todavía ninguno"),
-      h("dt", {}, "Pendiente"), h("dd", {}, data.pendingEvents ? `${data.pendingEvents} eventos sin anclar` : "nada, todo anclado"),
-      data.lastError && h("dt", {}, "Último error"), data.lastError && h("dd", {}, h("span", { class: "ts warn" }, data.lastError)),
-      h("dt", {}, "Pruebas"), h("dd", {}, proofsLine))));
+  const fact = (cls, text, title) => h("li", { class: cls, title }, text);
+  box.replaceChildren(...[
+    fact("", data.lastAnchorAt ? `Última certificación ${ago(data.lastAnchorAt)}` : "Aún sin certificar"),
+    when.length && fact("", `Automática: ${when.join(", ")}`),
+    data.pendingEvents > 0 && fact("", `${data.pendingEvents} ${data.pendingEvents === 1 ? "operación pendiente" : "operaciones pendientes"} de certificar`),
+    !c.proofsDir
+      ? fact("warn", "Los justificantes no se guardan fuera del equipo", "Configura AUDIT_ANCHOR_DIR para protegerte también de que borren el final del historial")
+      : p?.problems.length
+        ? fact("bad", `${p.problems.length} de ${p.total} justificantes no coinciden`)
+        : fact("ok", `${p?.total ?? 0} ${p?.total === 1 ? "justificante guardado" : "justificantes guardados"} fuera del equipo`, c.proofsDir),
+    data.lastError && fact("warn", "La última certificación falló; se reintentará", data.lastError),
+  ].filter(Boolean)); // sin filtrar, replaceChildren pinta «undefined»/«false» como texto
 }
 
 $("#btn-audit-anchor").addEventListener("click", async () => {
   const btn = $("#btn-audit-anchor");
   btn.disabled = true;
   const res = await fetch("/audit/anchor", { method: "POST" });
-  const ok = res.ok;
   const data = await res.json().catch(() => ({}));
   btn.disabled = false;
-  if (!ok) return toast(data.message ?? "No se pudo anclar");
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-  const a = h("a", { href: URL.createObjectURL(blob), download: `anclaje-${data.seq}.json` });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast(`Anclado hasta la entrada #${data.seq}. Prueba descargada.`);
+  if (!res.ok) return toast(data.message ?? "No se pudo certificar el historial");
+  downloadJson(data, `justificante-historial-${data.seq}.json`);
+  toast("Historial certificado. Guarda el justificante fuera de este equipo.");
   loadAudit();
   checkAudit();
+  loadAutoAnchor();
 });
 
 $("#audit-proof-file").addEventListener("change", async (e) => {
@@ -843,17 +836,14 @@ $("#audit-proof-file").addEventListener("change", async (e) => {
   e.target.value = "";
   if (!file) return;
   let proof;
-  try { proof = JSON.parse(await file.text()); } catch { return toast("La prueba no es un JSON válido"); }
+  try { proof = JSON.parse(await file.text()); } catch { return toast("Ese archivo no es un justificante válido"); }
   const res = await fetch("/audit/check-proof", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(proof) });
   const data = await res.json();
-  const msg = {
-    presente: ["✓ La entrada anclada sigue en el registro", "verdict"],
-    ausente: [`✗ La entrada #${proof.seq} ya no existe: han borrado el final del registro`, "verdict invalid"],
-    distinta: [`✗ La entrada #${proof.seq} ha cambiado desde que se ancló`, "verdict invalid"],
-  }[data.status] ?? [data.message ?? "Prueba no válida", "verdict invalid"];
-  $("#audit-health").replaceChildren(h("div", { class: msg[1] },
-    icon(msg[1] === "verdict" ? "escudo-ok.svg" : "escudo-error.svg", "seal"),
-    h("div", {}, h("h3", {}, msg[0]), h("p", { class: "muted" }, `Prueba del ${fmtDateSec(proof.timestamp?.genTime ?? "")}`))));
+  const date = proof.timestamp?.genTime ? ` (certificado ${fmtDateSec(proof.timestamp.genTime)})` : "";
+  if (data.status === "presente") setAuditStatus("ok", "El justificante coincide", `El historial sigue conteniendo todo lo certificado${date}.`);
+  else if (data.status === "ausente") setAuditStatus("bad", "Faltan operaciones", `La operación nº ${proof.seq} certificada${date} ya no está en el historial: alguien ha borrado el final.`);
+  else if (data.status === "distinta") setAuditStatus("bad", "El historial ha cambiado", `La operación nº ${proof.seq} es distinta de la certificada${date}.`);
+  else toast(data.message ?? "Ese archivo no es un justificante válido");
 });
 
 const ENVELOPE_REASONS = {

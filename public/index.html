@@ -45,7 +45,7 @@
           <div class="nav-group">
             <span class="nav-title">Sistema</span>
             <button class="nav-item" data-view="audit">
-              <img src="assets/icons/registro.svg" alt=""> Auditoría
+              <img src="assets/icons/registro.svg" alt=""> Historial
             </button>
             <button class="nav-item" data-view="keys">
               <img src="assets/icons/llave.svg" alt=""> Claves
@@ -217,26 +217,25 @@
 
           <!-- ================= AUDITORÍA ================= -->
           <section class="view" data-view="audit" aria-labelledby="audit-h" hidden>
-            <h2 id="audit-h" class="view-title">Registro de auditoría</h2>
-            <p class="lead">Cada operación queda encadenada a la anterior y firmada. Si alguien cambia, borra o reordena una entrada, la cadena se rompe.</p>
+            <h2 id="audit-h" class="view-title">Historial</h2>
+            <p class="lead">Todo lo que se hace en Lacre queda registrado aquí, y nadie puede cambiarlo ni borrarlo sin que se note.</p>
 
-            <div id="audit-health" aria-live="polite"></div>
-            <div id="audit-auto"></div>
-
-            <div class="actions">
-              <button class="aero-btn" id="btn-audit-verify"><img src="assets/icons/escudo.svg" alt=""> Comprobar integridad</button>
-              <button class="aero-btn primary" id="btn-audit-anchor"><img src="assets/icons/reloj.svg" alt=""> Anclar con sello de tiempo</button>
-              <label class="aero-btn" id="btn-audit-proof">
-                <input type="file" accept="application/json,.json" id="audit-proof-file" class="visually-hidden">
-                <img src="assets/icons/recibo.svg" alt=""> Comprobar prueba guardada
-              </label>
-            </div>
-            <p class="note">El anclaje manual descarga una prueba. Guárdala fuera de este equipo: si algún día alguien borra el final del registro, esa prueba lo delata.</p>
+            <section class="status-strip" aria-live="polite" aria-label="Estado del historial">
+              <div class="status-main" id="audit-health"></div>
+              <div class="status-actions">
+                <button class="aero-btn" id="btn-audit-verify" title="Revisa el historial completo ahora">Comprobar</button>
+                <button class="aero-btn" id="btn-audit-anchor" title="Una autoridad externa certifica el historial hasta este momento y se descarga un justificante">Certificar ahora</button>
+                <label class="aero-btn" id="btn-audit-proof" title="Comprueba un justificante guardado fuera de este equipo">
+                  <input type="file" accept="application/json,.json" id="audit-proof-file" class="visually-hidden">Comprobar justificante
+                </label>
+              </div>
+              <ul class="status-facts" id="audit-auto"></ul>
+            </section>
 
             <div class="table-wrap">
               <table class="audit-table">
-                <caption class="visually-hidden">Últimos eventos</caption>
-                <thead><tr><th scope="col">#</th><th scope="col">Cuándo</th><th scope="col">Evento</th><th scope="col">Detalle</th><th scope="col">Hash</th></tr></thead>
+                <caption class="visually-hidden">Últimas operaciones</caption>
+                <thead><tr><th scope="col">Nº</th><th scope="col">Cuándo</th><th scope="col">Operación</th><th scope="col">Detalle</th></tr></thead>
                 <tbody id="audit-rows"></tbody>
               </table>
             </div>

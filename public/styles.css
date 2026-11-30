@@ -76,7 +76,7 @@ code { font-family: Consolas, "Cascadia Mono", monospace; }
 
 /* ---------- Ventana Aero ---------- */
 .window {
-  display: flex; flex-direction: column; min-height: calc(100vh - 48px);
+  display: flex; flex-direction: column; height: calc(100dvh - 48px); /* altura fija: solo se desplaza .content */
   border-radius: 12px;
   background: linear-gradient(180deg, rgba(200,230,250,.55), rgba(160,205,235,.45));
   backdrop-filter: blur(14px) saturate(1.4);
@@ -461,17 +461,33 @@ textarea.aero-input { resize: vertical; min-height: 60px; }
 .empty img { width: 48px; height: 48px; opacity: .8; }
 a.aero-btn { text-decoration: none; }
 
-/* Auditoría */
-#audit-health { margin-bottom: 12px; }
-.auto-card {
-  padding: 12px 16px; border-radius: 12px;
-  background: linear-gradient(180deg, rgba(240,248,255,.95), rgba(222,238,250,.92)); border: 1px solid rgba(27,116,196,.3);
+/* Historial: franja de estado compacta (al estilo del Centro de seguridad de Windows) */
+.status-strip {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 20px;
+  padding: 14px 18px; border-radius: var(--radius);
+  background: linear-gradient(180deg, rgba(255,255,255,.96), rgba(240,247,252,.92));
+  border: 1px solid rgba(0,40,70,.16); border-left: 5px solid var(--green);
+  box-shadow: 0 1px 3px rgba(0,40,70,.08);
 }
-.auto-card header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.auto-card header img { width: 26px; height: 26px; }
-.auto-card h3 { flex: 1; font-size: 15px; color: #0f3a66; }
-.auto-card .ts { font-weight: 400; }
-.health { padding: 18px; border-radius: 14px; background: rgba(255,255,255,.85); }
+.status-strip[data-state="bad"] { border-left-color: var(--red); background: linear-gradient(180deg, #fff, #fff1ef); }
+.status-strip[data-state="busy"] { border-left-color: var(--blue); }
+.status-main { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+.status-icon { width: 40px; height: 40px; flex: none; }
+.status-main h3 { font-size: 17px; font-weight: 600; color: #0f3a66; }
+.status-strip[data-state="bad"] .status-main h3 { color: var(--red); }
+.status-main p { color: #34495a; font-size: 14px; }
+.status-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.status-actions .aero-btn { min-height: 30px; padding: 3px 14px; font-size: 14px; }
+.status-facts {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0; padding: 10px 0 0 54px; list-style: none;
+  border-top: 1px solid rgba(0,40,70,.08); font-size: 13px; color: var(--muted);
+}
+.status-facts:empty { display: none; }
+.status-facts li { padding: 0 12px; border-left: 1px solid rgba(0,40,70,.15); }
+.status-facts li:first-child { padding-left: 0; border-left: 0; }
+.status-facts .ok { color: var(--green-dark); }
+.status-facts .warn { color: #8a5a00; }
+.status-facts .bad { color: var(--red); font-weight: 600; }
 label.aero-btn { cursor: pointer; }
 .table-wrap {
   margin-top: 16px; overflow-x: auto; border-radius: var(--radius);
@@ -557,7 +573,7 @@ details.tech code { font-size: 11.5px; color: #2b6a3a; overflow-wrap: anywhere; 
    Tablet: la navegación pasa a una fila arriba. Móvil: todo a una columna. */
 @media (max-width: 900px) {
   .desktop { padding: 12px; }
-  .window { min-height: calc(100vh - 24px); }
+  .window { height: calc(100dvh - 24px); }
   .window-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .navpane { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 0; overflow-x: auto; }
   .nav-group { flex: none; flex-direction: row; margin: 0; }
@@ -568,8 +584,12 @@ details.tech code { font-size: 11.5px; color: #2b6a3a; overflow-wrap: anywhere; 
 }
 @media (max-width: 680px) {
   .desktop { padding: 0; }
-  .window { min-height: 100vh; border-radius: 0; }
+  .window { height: 100dvh; border-radius: 0; }
   .crumbs { display: none; }
+  .status-strip { grid-template-columns: 1fr; }
+  .status-actions { justify-content: flex-start; }
+  .status-facts { padding-left: 0; flex-direction: column; }
+  .status-facts li { padding: 0; border-left: 0; }
   .keycard { grid-template-columns: auto minmax(0, 1fr); }
   .signer-row { grid-template-columns: 1fr auto; }
   .signer-row label:nth-child(2) { grid-row: 2; }
