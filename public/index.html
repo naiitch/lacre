@@ -5,30 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Lacre</title>
-  <link rel="icon" href="assets/icons/vista_firewall_1.ico">
+  <link rel="icon" href="assets/lacre.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip" href="#main">Saltar al contenido</a>
 
-  <div class="wallpaper" aria-hidden="true">
-    <div class="bubbles"></div>
-  </div>
+  <div class="wallpaper" aria-hidden="true"></div>
 
   <div class="desktop">
     <!-- ============ Ventana principal ============ -->
     <div class="window" role="application" aria-label="Lacre">
       <header class="titlebar">
-        <img class="titlebar-icon" src="assets/icons/vista_firewall_1.ico" alt="">
+        <img class="titlebar-icon" src="assets/lacre.svg" alt="">
         <h1 class="titlebar-title">Lacre</h1>
-        <div class="caption-buttons" aria-hidden="true">
-          <span class="cap cap-min"></span><span class="cap cap-max"></span><span class="cap cap-close"></span>
-        </div>
       </header>
 
-      <div class="addressbar" aria-hidden="true">
-        <span class="nav-orb">‹</span><span class="nav-orb">›</span>
-        <div class="crumbs"><img src="assets/icons/vista_pc_1.ico" alt=""> Equipo ▸ Lacre ▸ <b id="crumb">Firmar</b></div>
+      <div class="addressbar">
+        <button class="nav-orb" id="nav-back" aria-label="Volver a la sección anterior" disabled>‹</button>
+        <button class="nav-orb" id="nav-forward" aria-label="Ir a la sección siguiente" disabled>›</button>
+        <div class="crumbs" aria-hidden="true"><img src="assets/lacre.svg" alt=""> Lacre ▸ <b id="crumb">Firmar</b></div>
       </div>
 
       <div class="window-body">
@@ -86,7 +82,7 @@
                 <div class="filecard-text">
                   <strong id="sign-filename"></strong>
                   <span id="sign-filesize"></span>
-                  <code class="hash" id="sign-hash" title="Huella SHA-256 calculada en tu navegador"></code>
+                  <details class="tech"><summary>Detalles técnicos</summary><code class="hash" id="sign-hash"></code></details>
                 </div>
                 <button class="link-btn" id="sign-change">Cambiar</button>
               </div>
@@ -98,6 +94,11 @@
                 <button class="aero-btn" id="btn-sign-direct">Firmar sin analizar</button>
                 <button class="aero-btn" id="btn-envelope"><img src="assets/icons/vista_collab.ico" alt=""> Firmar con varias personas</button>
               </div>
+
+              <section class="recent" aria-labelledby="recent-h">
+                <h3 id="recent-h" class="sub-title">Firmados recientemente</h3>
+                <ul id="history" class="history"><li class="muted">Aún no has firmado ningún documento en este equipo.</li></ul>
+              </section>
             </div>
 
             <!-- Sobre: varios firmantes -->
@@ -144,7 +145,7 @@
               <div class="progress-panel" id="analyze-progress" hidden>
                 <div class="aero-progress" role="progressbar" aria-label="Analizando" aria-valuemin="0" aria-valuemax="100"><span></span></div>
                 <p class="progress-text"><strong id="progress-elapsed">0:00</strong><span id="progress-left"></span> · <span id="progress-hint"></span></p>
-                <p class="progress-tip">Puedes cambiar de sección o de pestaña: te avisamos en el título cuando termine.</p>
+                <p class="progress-tip">Puedes seguir usando Lacre mientras tanto: te avisamos en la pestaña cuando termine.</p>
                 <button class="link-btn" id="btn-skip-analysis">Saltar el análisis y firmar</button>
               </div>
 
@@ -252,47 +253,29 @@
           <section class="view" data-view="about" aria-labelledby="about-h" hidden>
             <h2 id="about-h" class="view-title">Cómo funciona</h2>
             <div class="about-grid">
-              <article class="tile"><img src="assets/icons/vista_search_globe.ico" alt=""><h3>1 · Analiza</h3><p>Una IA lee el documento y señala partes, importes, fechas y cláusulas de riesgo. Cada dato lleva su cita, comprobada contra el texto real.</p></article>
-              <article class="tile"><img src="assets/icons/vista_firewall_1.ico" alt=""><h3>2 · Firma</h3><p>Se calcula la huella SHA-256 de los bytes exactos del PDF y se firma con Ed25519 junto al nombre, el tamaño y la fecha.</p></article>
-              <article class="tile"><img src="assets/icons/clock.png" alt=""><h3>Sello de tiempo</h3><p>Una autoridad externa (DigiCert, RFC 3161) certifica la hora de la firma. Solo recibe un hash: ni el documento ni su huella salen de aquí.</p></article>
-              <article class="tile"><img src="assets/icons/vista_book_1.ico" alt=""><h3>3 · Verifica</h3><p>Con el PDF y el recibo, cualquiera comprueba que nada ha cambiado. Basta con cambiar un byte para que falle.</p></article>
-              <article class="tile"><img src="assets/icons/vista_warning.ico" alt=""><h3>Límites</h3><p>Es firma electrónica simple/avanzada, no cualificada (eIDAS). El análisis de la IA orienta, pero no sustituye leer el documento.</p></article>
+              <article class="tile"><img src="assets/icons/vista_search_globe.ico" alt=""><h3>1. Revisa</h3><p>Antes de firmar, Lacre puede leer el documento y señalarte las partes, los importes, las fechas y las cláusulas a las que conviene prestar atención.</p></article>
+              <article class="tile"><img src="assets/lacre.svg" alt=""><h3>2. Firma</h3><p>Al firmar se genera un recibo. Guárdalo junto al PDF: es la prueba de qué documento se firmó y cuándo.</p></article>
+              <article class="tile"><img src="assets/icons/vista_collab.ico" alt=""><h3>3. Varias personas</h3><p>Si tienen que firmar más personas, cada una recibe un enlace propio. Cuando firman todas, se genera un recibo común.</p></article>
+              <article class="tile"><img src="assets/icons/vista_firewall_1.ico" alt=""><h3>4. Verifica</h3><p>Cualquiera puede comprobar, con el PDF y su recibo, que el documento no ha cambiado desde que se firmó.</p></article>
             </div>
+            <p class="note">El análisis es una ayuda y no sustituye leer el documento. La firma tiene valor como prueba, pero no equivale a una firma ante notario.</p>
+
+            <details class="tech-panel">
+              <summary>Detalles técnicos</summary>
+              <dl class="kv" id="tech-status"></dl>
+              <ul class="tech-list">
+                <li><b>Firma:</b> se firma con Ed25519 la huella SHA-256 de los bytes exactos del PDF, junto con su nombre, tamaño y fecha.</li>
+                <li><b>Sello de tiempo:</b> una autoridad externa (RFC 3161) certifica la hora de cada firma. Solo recibe un hash; el documento no sale del equipo.</li>
+                <li><b>Análisis:</b> cada dato extraído lleva una cita que se comprueba contra el texto real del PDF. Los escaneados se leen con OCR local.</li>
+                <li><b>Auditoría:</b> cada operación se encadena a la anterior y se firma; se ancla periódicamente con sello de tiempo.</li>
+                <li><b>Validez:</b> firma electrónica simple. No es una firma cualificada según eIDAS.</li>
+              </ul>
+            </details>
           </section>
         </main>
       </div>
 
-      <footer class="statusbar">
-        <span id="status-key">Clave activa: …</span>
-        <span id="status-ai">IA: …</span>
-      </footer>
     </div>
-
-    <!-- ============ Barra lateral (gadgets) ============ -->
-    <aside class="sidebar" aria-label="Gadgets">
-      <div class="gadget clock-gadget" aria-hidden="true">
-        <div class="clock-face">
-          <span class="hand hour" id="hand-h"></span>
-          <span class="hand minute" id="hand-m"></span>
-          <span class="hand second" id="hand-s"></span>
-          <span class="clock-pin"></span>
-        </div>
-      </div>
-
-      <div class="gadget">
-        <h2 class="gadget-title">Inteligencia artificial</h2>
-        <div id="ai-gadget" class="ai-gadget">Comprobando…</div>
-      </div>
-
-      <div class="gadget">
-        <h2 class="gadget-title">Firmados en este equipo</h2>
-        <ul id="history" class="history"><li class="muted">Aún nada</li></ul>
-      </div>
-
-      <div class="gadget settings-gadget">
-        <label class="check small"><input type="checkbox" id="opt-opaque"> <span>Modo opaco</span></label>
-      </div>
-    </aside>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

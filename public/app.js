@@ -58,7 +58,21 @@ const VIEW_NAMES = {
   keys: "Claves", about: "Cómo funciona", signer: "Invitación de firma",
 };
 
-function showView(name) {
+// Historial propio de secciones para las flechas ‹ ›.
+const nav = { stack: [], pos: -1 };
+function updateNavButtons() {
+  $("#nav-back").disabled = nav.pos <= 0;
+  $("#nav-forward").disabled = nav.pos >= nav.stack.length - 1;
+}
+$("#nav-back").addEventListener("click", () => { if (nav.pos > 0) showView(nav.stack[--nav.pos], { record: false }); });
+$("#nav-forward").addEventListener("click", () => { if (nav.pos < nav.stack.length - 1) showView(nav.stack[++nav.pos], { record: false }); });
+
+function showView(name, { record = true } = {}) {
+  if (record && nav.stack[nav.pos] !== name) {
+    nav.stack = nav.stack.slice(0, nav.pos + 1).concat(name); // ir a otra sección borra el "adelante"
+    nav.pos = nav.stack.length - 1;
+  }
+  updateNavButtons();
   for (const btn of $$(".nav-item")) {
     const on = btn.dataset.view === name;
     btn.classList.toggle("is-active", on);
@@ -147,9 +161,7 @@ $("#btn-analyze").addEventListener("click", async () => {
   $("#analysis").replaceChildren();
   $("#confirm-bar").hidden = true;
   $("#analyze-progress").hidden = false;
-  $("#progress-hint").textContent = state.ai?.local
-    ? `analizando en tu equipo con ${state.ai.model}; sin GPU puede tardar varios minutos`
-    : "analizando el documento…";
+  $("#progress-hint").textContent = "analizando el documento; puede tardar unos minutos";
 
   // Estimación a partir de la duración del último análisis con este modelo (por página).
   const estimate = estimateMs();
@@ -292,19 +304,18 @@ function renderAnalysis({ status, data }) {
     h("p", {}, a.summary),
     h("div", { class: "meta" },
       h("span", { class: "chip" }, a.documentType),
-      h("span", { class: `chip ${state.ai?.local ? "local" : "cloud"}` }, state.ai?.local ? "🔒 analizado en local" : "☁ analizado en la nube"),
-      h("span", { class: "chip" }, data.model),
+
       data.text?.source === "ocr" && h("span", { class: "chip ocr", title: "El PDF es una imagen escaneada: el texto se ha reconocido con OCR en este equipo" },
-        `🔍 escaneado · OCR ${data.text.confidence ?? "?"} %`))));
+        "Documento escaneado"))));
   if (data.text?.skippedPages) {
     nodes.splice(nodes.length - 1, 0, h("div", { class: "alert" }, icon("vista_info.ico"),
       h("div", {}, h("h3", {}, `${data.text.skippedPages} página(s) sin analizar`),
-        h("p", {}, "El documento supera el máximo de páginas para OCR (OCR_MAX_PAGES). Revisa esas páginas a mano."))));
+        h("p", {}, "El documento es demasiado largo para analizarlo entero. Revisa esas páginas a mano."))));
   }
   if (data.text?.source === "ocr" && (data.text.confidence ?? 100) < 70) {
     nodes.splice(nodes.length - 1, 0, h("div", { class: "alert" }, icon("vista_warning.ico"),
       h("div", {}, h("h3", {}, "Escaneado de baja calidad"),
-        h("p", {}, `El OCR solo ha reconocido el texto con un ${data.text.confidence} % de confianza: los datos extraídos pueden tener errores.`))));
+        h("p", {}, "El texto no se ha podido leer con claridad: los datos extraídos pueden tener errores."))));
   }
 
   const risks = [...a.risks].sort((x, y) => ["alta", "media", "baja"].indexOf(x.severity) - ["alta", "media", "baja"].indexOf(y.severity));
@@ -347,18 +358,17 @@ function timestampRow(r, check) {
   if (check === undefined) {
     // Recién firmado: el servidor ya comprobó el sello antes de añadirlo.
     return r.timestamp
-      ? h("span", { class: "ts ok" }, `✓ ${fmtDateSec(r.timestamp.genTime)} · ${tsaHost(r.timestamp.tsa)}`)
-      : h("span", { class: "ts none" }, "Sin sello: ninguna autoridad respondió. La fecha solo la acredita este servidor.");
+      ? h("span", { class: "ts ok" }, `✓ ${fmtDateSec(r.timestamp.genTime)}, certificada`)
+      : h("span", { class: "ts none" }, "Sin certificar (no se pudo contactar con la autoridad)");
   }
-  if (check === null) return h("span", { class: "ts none" }, "El recibo no tiene sello de tiempo");
+  if (check === null) return h("span", { class: "ts none" }, "Sin certificar");
   if (!check.valid) {
     const why = { sello_no_corresponde: "no corresponde a esta firma", firma_tsa_invalida: "la firma de la autoridad no es válida", sello_mal_formado: "está dañado" };
-    return h("span", { class: "ts bad" }, `⚠ El sello ${why[check.reason] ?? "no es válido"}`);
+    return h("span", { class: "ts bad" }, `⚠ La certificación de la hora ${why[check.reason] ?? "no es válida"}`);
   }
   return h("span", { class: `ts ${check.trusted ? "ok" : "warn"}` },
-    `${check.trusted ? "✓" : "⚠"} ${fmtDateSec(check.genTime)} · ${check.tsaName}`,
-    !check.trusted && h("small", {}, "Autoridad sin raíz de confianza configurada"),
-    check.clockSkew && h("small", {}, "La hora del servidor y la de la autoridad difieren más de 10 min"));
+    `${check.trusted ? "✓" : "⚠"} ${fmtDateSec(check.genTime)}, ${check.trusted ? "certificada" : "certificada por una autoridad no reconocida"}`,
+    check.clockSkew && h("small", {}, "La hora registrada y la certificada no coinciden"));
 }
 const fmtDateSec = (iso) => new Date(iso).toLocaleString("es-ES", { dateStyle: "long", timeStyle: "medium" });
 
@@ -367,10 +377,19 @@ function receiptDetails(r, check) {
     h("dt", {}, "Documento"), h("dd", {}, r.fileName),
     h("dt", {}, "Tamaño"), h("dd", {}, fmtBytes(r.size)),
     h("dt", {}, "Firmado"), h("dd", {}, fmtDate(r.signedAt)),
-    h("dt", {}, "Sello de tiempo"), h("dd", {}, timestampRow(r, check)),
-    h("dt", {}, "Huella"), h("dd", {}, h("code", { title: r.documentHash }, short(r.documentHash))),
-    h("dt", {}, "Clave"), h("dd", {}, h("code", {}, r.kid)),
-    h("dt", {}, "Algoritmo"), h("dd", {}, `${r.alg} sobre ${r.hashAlg}`));
+    h("dt", {}, "Hora"), h("dd", {}, timestampRow(r, check)),
+    h("dt", {}, ""), h("dd", {}, techDetails([
+      ["Huella SHA-256", r.documentHash],
+      ["Clave", r.kid],
+      ["Algoritmo", `${r.alg} sobre ${r.hashAlg}`],
+      ["Autoridad de sellado", check?.tsaName ?? (r.timestamp ? tsaHost(r.timestamp.tsa) : "—")],
+    ])));
+}
+
+/** Datos técnicos plegados: disponibles, pero sin estorbar al uso normal. */
+function techDetails(rows) {
+  return h("details", { class: "tech" }, h("summary", {}, "Detalles técnicos"),
+    h("dl", { class: "kv" }, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, h("code", {}, v))])));
 }
 
 function renderReceipt(r) {
@@ -624,8 +643,8 @@ function addHistory(r) {
 function renderHistory() {
   const list = loadHistory();
   $("#history").replaceChildren(...(list.length
-    ? list.map((i) => h("li", { title: i.name }, i.name, h("time", { datetime: i.at }, fmtDate(i.at))))
-    : [h("li", { class: "muted" }, "Aún nada")]));
+    ? list.map((i) => h("li", { title: i.name }, h("span", {}, i.name), h("time", { datetime: i.at }, fmtDate(i.at))))
+    : [h("li", { class: "muted" }, "Aún no has firmado ningún documento en este equipo.")]));
 }
 
 /* ========================= Verificar ========================= */
@@ -876,55 +895,16 @@ async function loadKeys() {
       h("button", { class: "aero-btn", onclick: async () => { await navigator.clipboard.writeText(k.publicKeyPem); toast("Clave pública copiada"); } }, "Copiar PEM"))));
 }
 
-/* ========================= Gadgets ========================= */
+/* ========================= Estado del servidor ========================= */
 const state = { ai: null, activeKid: null };
 
 async function loadStatus() {
   const { data } = await api("/status", { method: "GET" });
-  state.ai = data.ai;
-  state.activeKid = data.activeKid;
-  state.maxFileBytes = data.maxFileBytes;
-  state.mail = data.mail;
-  $("#status-key").textContent = `Clave activa: ${data.activeKid}`;
-  const g = $("#ai-gadget");
-  if (!data.ai) {
-    g.replaceChildren(h("span", { class: "light", style: "color:#ff8a80;background:#ff8a80" }), "Sin IA configurada");
-    $("#status-ai").textContent = "IA: no configurada";
-    return;
-  }
-  const local = data.ai.local;
-  g.replaceChildren(
-    h("div", {}, h("span", { class: "light", style: `color:${local ? "#7dffa0" : "#8fc3ff"};background:currentColor` }), local ? "Local · gratis" : "Nube · de pago"),
-    h("div", { class: "ai-model" }, data.ai.model),
-    h("div", { style: "color:#9fc0d6;font-size:12px" }, local ? "Los documentos no salen de este equipo" : "Los documentos se envían al proveedor"));
-  $("#status-ai").textContent = `IA: ${data.ai.provider} · ${data.ai.model}`;
-}
-
-function tickClock() {
-  const d = new Date();
-  const s = d.getSeconds(), m = d.getMinutes() + s / 60, hr = (d.getHours() % 12) + m / 60;
-  $("#hand-s").style.transform = `rotate(${s * 6}deg)`;
-  $("#hand-m").style.transform = `rotate(${m * 6}deg)`;
-  $("#hand-h").style.transform = `rotate(${hr * 30}deg)`;
-}
-
-function spawnBubbles() {
-  const box = $(".bubbles");
-  for (let i = 0; i < 14; i++) {
-    const size = 14 + Math.random() * 46;
-    box.append(h("span", {
-      class: "bubble",
-      style: `left:${Math.random() * 100}%;width:${size}px;height:${size}px;animation-duration:${14 + Math.random() * 16}s;animation-delay:${-Math.random() * 20}s`,
-    }));
-  }
-}
-
-function setupOpaque() {
-  const box = $("#opt-opaque");
-  try { box.checked = localStorage.getItem("lacre.opaque") === "1"; } catch {}
-  const apply = () => document.documentElement.classList.toggle("opaque", box.checked);
-  box.addEventListener("change", () => { apply(); try { localStorage.setItem("lacre.opaque", box.checked ? "1" : "0"); } catch {} });
-  apply();
+  Object.assign(state, { ai: data.ai, activeKid: data.activeKid, maxFileBytes: data.maxFileBytes, mail: data.mail });
+  const ai = data.ai ? `${data.ai.provider} · ${data.ai.model} (${data.ai.local ? "en este equipo" : "en la nube"})` : "sin configurar";
+  const mail = { smtp: "SMTP", outbox: "modo de prueba (carpeta outbox/)" }[data.mail] ?? "sin configurar";
+  $("#tech-status").replaceChildren(
+    ...[["Motor de análisis", ai], ["Clave activa", data.activeKid], ["Correo", mail]].flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
 }
 
 /* ========================= Arranque ========================= */
@@ -945,12 +925,8 @@ function migrateStorage() {
 }
 
 migrateStorage();
-spawnBubbles();
-tickClock();
-setInterval(tickClock, 1000);
-setupOpaque();
 renderHistory();
-loadStatus().catch(() => ($("#ai-gadget").textContent = "Servidor no disponible"));
+loadStatus().catch(() => toast("No se puede conectar con el servidor"));
 window.addEventListener("hashchange", () => {
   const m = location.hash.match(/^#firmar=([\w.-]+)$/);
   if (m) openSignerLink(m[1]);
