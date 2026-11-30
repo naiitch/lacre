@@ -1,0 +1,3 @@
+# Falsos positivos ya en el historial: claves falsas usadas en los tests de Ajustes.
+2e815e73eac1315bf45b5b28c67a298b6860d30b:test/features.test.ts:generic-api-key:40
+2e815e73eac1315bf45b5b28c67a298b6860d30b:test/features.test.ts:generic-api-key:46

@@ -37,13 +37,13 @@ describe("ajustes", () => {
 
   it("nunca devuelve la clave de API y la conserva si no se vuelve a escribir", () => {
     const s = new SettingsStore(join(dir, "settings.json"), defaults);
-    s.update({ ai: { provider: "openai", model: "gpt-x", baseUrl: "https://api.example.com/v1", apiKey: "sk-secreta-1234" } });
+    s.update({ ai: { provider: "openai", model: "gpt-x", baseUrl: "https://api.example.com/v1", apiKey: "sk-secreta-1234" } }); // gitleaks:allow (clave falsa de test)
     const view = JSON.stringify(s.publicView());
     expect(view).not.toContain("sk-secreta");
     expect(s.publicView().ai).toMatchObject({ apiKeyHint: "…1234" });
     // Cambiar solo el modelo no borra la clave.
     s.update({ ai: { provider: "openai", model: "gpt-y", baseUrl: "https://api.example.com/v1" } });
-    expect(s.get().ai).toMatchObject({ model: "gpt-y", apiKey: "sk-secreta-1234" });
+    expect(s.get().ai).toMatchObject({ model: "gpt-y", apiKey: "sk-secreta-1234" }); // gitleaks:allow (clave falsa de test)
     // Persiste en disco y se recarga.
     expect(new SettingsStore(join(dir, "settings.json"), defaults).get().ai).toMatchObject({ model: "gpt-y" });
   });
