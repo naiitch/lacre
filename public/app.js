@@ -1144,12 +1144,91 @@ $("#btn-compare").addEventListener("click", async () => {
     h("div", { class: "cmp-summary" },
       h("span", { class: "chip added" }, `+ ${data.added} palabra${data.added === 1 ? "" : "s"} añadida${data.added === 1 ? "" : "s"}`),
       h("span", { class: "chip removed" }, `− ${data.removed} palabra${data.removed === 1 ? "" : "s"} quitada${data.removed === 1 ? "" : "s"}`),
-      h("label", { class: "check small" }, h("input", { type: "checkbox", id: "cmp-only-changes", checked: true }), h("span", {}, "Mostrar solo los cambios"))),
+      h("label", { class: "check small" }, h("input", { type: "checkbox", id: "cmp-only-changes", checked: true }), h("span", {}, "Mostrar solo los cambios")),
+      h("div", { class: "cmp-report" },
+        h("button", { class: "aero-btn", type: "button", "data-format": "pdf" }, icon("recibo.svg"), "Guardar como PDF"),
+        h("button", { class: "aero-btn", type: "button", "data-format": "html" }, "Informe HTML"),
+        h("button", { class: "aero-btn", type: "button", "data-format": "md" }, "Markdown"))),
     h("div", { class: "diff", id: "cmp-diff" }));
   const render = () => renderDiff(data.parts, $("#cmp-only-changes").checked);
   $("#cmp-only-changes").addEventListener("change", render);
+  const [a, b] = [cmp.a, cmp.b];
+  box.querySelectorAll("[data-format]").forEach((btn) => btn.addEventListener("click", () => exportCompareReport(btn.dataset.format, a, b, data)));
   render();
 });
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Informe de una comparación: archivos con su huella, recuento y texto completo con los cambios. */
+async function exportCompareReport(format, a, b, data) {
+  const [ha, hb] = await Promise.all([sha256Hex(a), sha256Hex(b)]);
+  const when = new Date().toLocaleString("es-ES");
+  const base = `cambios-${b.name.replace(/\.pdf$/i, "")}`;
+  if (format === "md") return saveBlob(new Blob([compareMarkdown(a, b, ha, hb, when, data)], { type: "text/markdown" }), `${base}.md`);
+  const html = compareHtml(a, b, ha, hb, when, data);
+  if (format === "html") return saveBlob(new Blob([html], { type: "text/html" }), `${base}.html`);
+  // PDF: el diálogo de impresión del navegador («Guardar como PDF») conserva colores y tachados.
+  const frame = h("iframe", { class: "visually-hidden", title: "Informe para imprimir" });
+  frame.srcdoc = html.replace("<title>", `<title>${base} `);
+  frame.addEventListener("load", () => {
+    frame.contentWindow.print();
+    setTimeout(() => frame.remove(), 60000);
+  }, { once: true });
+  document.body.append(frame);
+}
+
+function saveBlob(blob, name) {
+  const link = h("a", { href: URL.createObjectURL(blob), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function compareMarkdown(a, b, ha, hb, when, data) {
+  // Escapa lo que Markdown interpretaría como formato dentro del texto del documento.
+  const esc = (s) => s.replace(/([\\`*_~[\]#<>|])/g, "\\$1");
+  const mark = (p) => {
+    if (p.change === "same") return esc(p.text);
+    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(p.text); // las marcas no pueden empezar ni acabar en espacio
+    return m[2] ? `${m[1]}${p.change === "added" ? `**${esc(m[2])}**` : `~~${esc(m[2])}~~`}${m[3]}` : p.text;
+  };
+  return `# Informe de cambios
+
+Generado con Lacre el ${when}.
+
+| | Versión anterior | Versión nueva |
+|---|---|---|
+| Archivo | ${esc(a.name)} | ${esc(b.name)} |
+| SHA-256 | \`${ha}\` | \`${hb}\` |
+
+${plural(data.added, "palabra")} añadida${data.added === 1 ? "" : "s"} (en **negrita**) y ${data.removed} quitada${data.removed === 1 ? "" : "s"} (~~tachadas~~). Texto completo de la versión nueva con los cambios marcados:
+
+---
+
+${data.parts.map(mark).join("").replace(/\n/g, "  \n")}
+`;
+}
+
+function compareHtml(a, b, ha, hb, when, data) {
+  const doc = document.implementation.createHTMLDocument("Informe de cambios");
+  const el = (tag, text) => Object.assign(doc.createElement(tag), text == null ? {} : { textContent: text });
+  const meta = el("meta"); meta.setAttribute("charset", "utf-8"); doc.head.prepend(meta);
+  doc.head.append(el("style", `body{font:15px/1.6 system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 16px;color:#1b2430}
+h1{font-size:22px}table{border-collapse:collapse;margin:12px 0}td,th{border:1px solid #ccd;padding:6px 10px;text-align:left;vertical-align:top}
+code{font-size:12px;word-break:break-all}.diff{white-space:pre-wrap;border:1px solid #ccd;padding:16px;border-radius:6px}
+ins{background:#d6f5d6;color:#0a5a0a;text-decoration:none}del{background:#fbd9d9;color:#8a1010}
+@media print{body{margin:0;max-width:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}`));
+  const row = (...cells) => { const tr = el("tr"); cells.forEach((c, i) => tr.append(el(i ? "td" : "th", c))); return tr; };
+  const files = el("table");
+  files.append(row("", "Versión anterior", "Versión nueva"), row("Archivo", a.name, b.name));
+  const hashRow = row("SHA-256", "", ""); hashRow.children[1].replaceChildren(el("code", ha)); hashRow.children[2].replaceChildren(el("code", hb)); files.append(hashRow);
+  const diff = el("div"); diff.className = "diff";
+  for (const p of data.parts) diff.append(p.change === "added" ? el("ins", p.text) : p.change === "removed" ? el("del", p.text) : doc.createTextNode(p.text));
+  doc.body.append(el("h1", "Informe de cambios"),
+    el("p", `Generado con Lacre el ${when}.`), files,
+    el("p", `${plural(data.added, "palabra")} añadida${data.added === 1 ? "" : "s"} (en verde) y ${data.removed} quitada${data.removed === 1 ? "" : "s"} (en rojo, tachadas). Texto completo de la versión nueva con los cambios marcados:`),
+    diff);
+  return "<!doctype html>" + doc.documentElement.outerHTML;
+}
 
 /** Texto con marcas: verde lo añadido, rojo tachado lo quitado. Opcionalmente recorta lo que no cambia. */
 function renderDiff(parts, onlyChanges) {

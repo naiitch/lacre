@@ -69,7 +69,8 @@ const app = buildServer(keys, {
   logger: true, timestamps, audit, envelopes, autoAnchor, mailer, appUrl, textReader,
   settings, receipts, notifications, templates,
 });
-await app.listen({ port, host: "127.0.0.1" });
+// Por defecto solo este equipo; HOST=0.0.0.0 la abre a la red local (p. ej. para probar desde el móvil).
+await app.listen({ port, host: process.env.HOST ?? "127.0.0.1" });
 app.log.info(`Clave activa: ${kid} (${process.env.VAULT_ADDR ? `Vault ${process.env.VAULT_ADDR}` : "local, cifrada en disco"})`);
 app.log.info(mailer.mode === "smtp" ? `Correo: SMTP ${process.env.SMTP_HOST}` : "Correo: modo bandeja local (outbox/), no se envía nada");
 

@@ -109,6 +109,7 @@ select.aero-input { padding-right: 24px; }
 .chip.added { background: #e2f8e5; color: var(--green-dark); font-weight: 600; }
 .chip.removed { background: #fde7e4; color: var(--red); font-weight: 600; }
 .cmp-summary .check { margin-left: auto; }
+.cmp-report { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
 .diff {
   padding: 16px 18px; border-radius: var(--radius); white-space: pre-wrap; line-height: 1.7;
   background: #fff; border: 1px solid rgba(0,40,70,.15); max-height: 60vh; overflow: auto;
@@ -222,3 +223,28 @@ html[data-mode="dark"] .chip.added { background: #1d4d27; color: #c9f2cf; }
 html[data-mode="dark"] .chip.removed { background: #5a2420; color: #ffd0c9; }
 html[data-mode="dark"] :is(.hash, .qr-url, details.tech code, .audit-table code) { color: #8fe0a0; }
 html[data-mode="dark"] .quote { color: #b6c8d6; border-left-color: #3d6f9e; }
+
+/* ---------- Oscuro + alto contraste ----------
+   Va al final y con los dos atributos para ganar a ambos bloques: texto blanco sobre negro, bordes claros. */
+html[data-mode="dark"][data-contrast="high"] {
+  --text: #fff; --muted: #e6eef5; --glass-strong: #000;
+  --blue: #9fd0ff; --green-dark: #9ef0a8; --red: #ffb3ab; --focus: #ffd84d;
+}
+html[data-mode="dark"][data-contrast="high"] .window { background: #050b14; border-color: #9fd0ff; }
+html[data-mode="dark"][data-contrast="high"] .wallpaper { filter: brightness(.25); }
+html[data-mode="dark"][data-contrast="high"] :is(.panel, .tile, .filecard, .notif, .notif.unread, .settings-card, .tpl-item, .tpl-form, .filter-bar, .status-strip, .env-card, .keycard, .history, .faq details, .summary-card, .risk, .qr-card:not(:empty), .link-item, .signer-row, .progress-panel, .tech-panel, .table-wrap, .ai-option, .mail-box, .empty, .sign-box, .step, .dropzone, .receipt, .verdict, .verdict.invalid, .confirm-bar, .seg label, .diff, .crumbs) {
+  background: #000; border-color: #c8d6e2; color: #fff;
+}
+html[data-mode="dark"][data-contrast="high"] :is(.lead, .note, small, .notif-text span, .faq p, .tile p, .status-main p, .tech-list, .quote, .drop-sub) { color: #e6eef5; }
+html[data-mode="dark"][data-contrast="high"] :is(.view-title, .sub-title, .drop-main, h3, .faq summary, .titlebar-title) { color: #fff; }
+html[data-mode="dark"][data-contrast="high"] .aero-input { background: #000; color: #fff; border-color: #c8d6e2; }
+html[data-mode="dark"][data-contrast="high"] .aero-btn:not(.primary) { background: #000; color: #fff; border-color: #fff; text-shadow: none; }
+html[data-mode="dark"][data-contrast="high"] .aero-btn:not(.primary):hover { background: #1c2b3a; }
+html[data-mode="dark"][data-contrast="high"] .seg label:has(input:checked),
+html[data-mode="dark"][data-contrast="high"] .ai-option:has(input:checked) { background: #0b2f55; border-color: #ffd84d; color: #fff; }
+html[data-mode="dark"][data-contrast="high"] .audit-table th { background: #000; color: #fff; border-color: #c8d6e2; }
+html[data-mode="dark"][data-contrast="high"] .audit-table td { border-color: #5c7184; }
+html[data-mode="dark"][data-contrast="high"] .alert { background: #000; border-color: #ffd84d; color: #fff; }
+html[data-mode="dark"][data-contrast="high"] :focus-visible { outline-color: #ffd84d; }
+html[data-mode="dark"][data-contrast="high"] .navpane { background: #000; }
+html[data-mode="dark"][data-contrast="high"] .nav-item { color: #fff; }
