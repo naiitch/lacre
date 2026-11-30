@@ -33,25 +33,25 @@
           <div class="nav-group">
             <span class="nav-title">Documentos</span>
             <button class="nav-item is-active" data-view="sign" aria-current="page">
-              <img src="assets/icons/notes.png" alt=""> Firmar
+              <img src="assets/icons/documento.svg" alt=""> Firmar
             </button>
             <button class="nav-item" data-view="envelopes">
-              <img src="assets/icons/vista_collab.ico" alt=""> Sobres
+              <img src="assets/icons/firmantes.svg" alt=""> Sobres
             </button>
             <button class="nav-item" data-view="verify">
-              <img src="assets/icons/vista_firewall_1.ico" alt=""> Verificar
+              <img src="assets/icons/escudo.svg" alt=""> Verificar
             </button>
           </div>
           <div class="nav-group">
             <span class="nav-title">Sistema</span>
             <button class="nav-item" data-view="audit">
-              <img src="assets/icons/vista_perf_center.ico" alt=""> Auditoría
+              <img src="assets/icons/registro.svg" alt=""> Auditoría
             </button>
             <button class="nav-item" data-view="keys">
-              <img src="assets/icons/wallet.png" alt=""> Claves
+              <img src="assets/icons/llave.svg" alt=""> Claves
             </button>
             <button class="nav-item" data-view="about">
-              <img src="assets/icons/vista_info.ico" alt=""> Cómo funciona
+              <img src="assets/icons/info.svg" alt=""> Cómo funciona
             </button>
           </div>
         </nav>
@@ -72,13 +72,13 @@
             <div class="stage" data-stage="1">
               <label class="dropzone" id="sign-drop">
                 <input type="file" accept="application/pdf,.pdf" id="sign-file" class="visually-hidden">
-                <img class="drop-icon" src="assets/icons/notes.png" alt="">
+                <img class="drop-icon" src="assets/icons/documento.svg" alt="">
                 <span class="drop-main">Arrastra aquí un PDF</span>
                 <span class="drop-sub">o haz clic para elegirlo · máx. 10 MB</span>
               </label>
 
               <div class="filecard" id="sign-filecard" hidden>
-                <img src="assets/icons/notes.png" alt="">
+                <img src="assets/icons/documento.svg" alt="">
                 <div class="filecard-text">
                   <strong id="sign-filename"></strong>
                   <span id="sign-filesize"></span>
@@ -89,10 +89,10 @@
 
               <div class="actions" id="sign-actions" hidden>
                 <button class="aero-btn primary" id="btn-analyze">
-                  <img src="assets/icons/vista_search_globe.ico" alt=""> Analizar con IA
+                  <img src="assets/icons/analizar.svg" alt=""> Analizar con IA
                 </button>
                 <button class="aero-btn" id="btn-sign-direct">Firmar sin analizar</button>
-                <button class="aero-btn" id="btn-envelope"><img src="assets/icons/vista_collab.ico" alt=""> Firmar con varias personas</button>
+                <button class="aero-btn" id="btn-envelope"><img src="assets/icons/firmantes.svg" alt=""> Firmar con varias personas</button>
               </div>
 
               <section class="recent" aria-labelledby="recent-h">
@@ -111,7 +111,7 @@
               </div>
 
               <fieldset class="mail-box" id="mail-box">
-                <legend><img src="assets/icons/mail.png" alt=""> Invitaciones por correo</legend>
+                <legend><img src="assets/icons/correo.svg" alt=""> Invitaciones por correo</legend>
                 <label class="check"><input type="checkbox" id="opt-send-invites" checked> <span>Enviar a cada persona su enlace por correo</span></label>
                 <p class="note" id="mail-mode-note"></p>
                 <label class="field"><span>Mensaje para los firmantes (opcional)</span>
@@ -121,13 +121,13 @@
               </fieldset>
 
               <div class="actions">
-                <button class="aero-btn primary" id="btn-create-envelope"><img src="assets/icons/mail.png" alt=""> Crear sobre</button>
+                <button class="aero-btn primary" id="btn-create-envelope"><img src="assets/icons/correo.svg" alt=""> Crear sobre</button>
                 <button class="link-btn" id="btn-envelope-cancel">Cancelar</button>
               </div>
             </div>
             <div class="stage" data-stage="envelope-done" hidden>
               <div class="receipt">
-                <img class="seal" src="assets/icons/vista_collab.ico" alt="">
+                <img class="seal" src="assets/icons/firmantes.svg" alt="">
                 <div>
                   <h3>Sobre creado</h3>
                   <p id="envelope-done-text">Envía a cada persona su enlace (por email, chat…). Cuando firmen todos, el recibo conjunto aparecerá en <em>Sobres</em>.</p>
@@ -157,7 +157,7 @@
                   <span>He leído el documento. El análisis es una ayuda; lo que se firma es el PDF.</span>
                 </label>
                 <button class="aero-btn primary" id="btn-sign" disabled>
-                  <img src="assets/icons/vista_firewall_1.ico" alt=""> Firmar documento
+                  <img src="assets/icons/escudo.svg" alt=""> Firmar documento
                 </button>
               </div>
             </div>
@@ -168,7 +168,7 @@
               <div class="actions">
                 <button class="aero-btn primary" id="btn-download">Descargar recibo</button>
                 <button class="aero-btn" id="btn-copy">Copiar</button>
-                <button class="aero-btn" id="btn-verify-now"><img src="assets/icons/vista_firewall_1.ico" alt=""> Verificar ahora</button>
+                <button class="aero-btn" id="btn-verify-now"><img src="assets/icons/escudo.svg" alt=""> Verificar ahora</button>
                 <button class="aero-btn" id="btn-restart">Firmar otro</button>
               </div>
               <p class="note">Guarda el recibo junto al PDF. Con los dos, cualquiera puede comprobar en <em>Verificar</em> que el documento no ha cambiado.</p>
@@ -183,20 +183,20 @@
             <div class="two-drops">
               <label class="dropzone small" id="verify-pdf-drop">
                 <input type="file" accept="application/pdf,.pdf" id="verify-pdf" class="visually-hidden">
-                <img class="drop-icon" src="assets/icons/notes.png" alt="">
+                <img class="drop-icon" src="assets/icons/documento.svg" alt="">
                 <span class="drop-main" id="verify-pdf-label">PDF</span>
                 <span class="drop-sub">el documento</span>
               </label>
               <label class="dropzone small" id="verify-rec-drop">
                 <input type="file" accept="application/json,.json" id="verify-rec" class="visually-hidden">
-                <img class="drop-icon" src="assets/icons/vista_book_1.ico" alt="">
+                <img class="drop-icon" src="assets/icons/recibo.svg" alt="">
                 <span class="drop-main" id="verify-rec-label">Recibo</span>
                 <span class="drop-sub">archivo .json</span>
               </label>
             </div>
             <div class="actions">
               <button class="aero-btn primary" id="btn-verify" disabled>
-                <img src="assets/icons/vista_firewall_1.ico" alt=""> Verificar
+                <img src="assets/icons/escudo.svg" alt=""> Verificar
               </button>
             </div>
             <div id="verify-result" aria-live="polite"></div>
@@ -224,11 +224,11 @@
             <div id="audit-auto"></div>
 
             <div class="actions">
-              <button class="aero-btn" id="btn-audit-verify"><img src="assets/icons/vista_firewall_1.ico" alt=""> Comprobar integridad</button>
-              <button class="aero-btn primary" id="btn-audit-anchor"><img src="assets/icons/clock.png" alt=""> Anclar con sello de tiempo</button>
+              <button class="aero-btn" id="btn-audit-verify"><img src="assets/icons/escudo.svg" alt=""> Comprobar integridad</button>
+              <button class="aero-btn primary" id="btn-audit-anchor"><img src="assets/icons/reloj.svg" alt=""> Anclar con sello de tiempo</button>
               <label class="aero-btn" id="btn-audit-proof">
                 <input type="file" accept="application/json,.json" id="audit-proof-file" class="visually-hidden">
-                <img src="assets/icons/vista_book_1.ico" alt=""> Comprobar prueba guardada
+                <img src="assets/icons/recibo.svg" alt=""> Comprobar prueba guardada
               </label>
             </div>
             <p class="note">El anclaje manual descarga una prueba. Guárdala fuera de este equipo: si algún día alguien borra el final del registro, esa prueba lo delata.</p>
@@ -253,10 +253,10 @@
           <section class="view" data-view="about" aria-labelledby="about-h" hidden>
             <h2 id="about-h" class="view-title">Cómo funciona</h2>
             <div class="about-grid">
-              <article class="tile"><img src="assets/icons/vista_search_globe.ico" alt=""><h3>1. Revisa</h3><p>Antes de firmar, Lacre puede leer el documento y señalarte las partes, los importes, las fechas y las cláusulas a las que conviene prestar atención.</p></article>
+              <article class="tile"><img src="assets/icons/analizar.svg" alt=""><h3>1. Revisa</h3><p>Antes de firmar, Lacre puede leer el documento y señalarte las partes, los importes, las fechas y las cláusulas a las que conviene prestar atención.</p></article>
               <article class="tile"><img src="assets/lacre.svg" alt=""><h3>2. Firma</h3><p>Al firmar se genera un recibo. Guárdalo junto al PDF: es la prueba de qué documento se firmó y cuándo.</p></article>
-              <article class="tile"><img src="assets/icons/vista_collab.ico" alt=""><h3>3. Varias personas</h3><p>Si tienen que firmar más personas, cada una recibe un enlace propio. Cuando firman todas, se genera un recibo común.</p></article>
-              <article class="tile"><img src="assets/icons/vista_firewall_1.ico" alt=""><h3>4. Verifica</h3><p>Cualquiera puede comprobar, con el PDF y su recibo, que el documento no ha cambiado desde que se firmó.</p></article>
+              <article class="tile"><img src="assets/icons/firmantes.svg" alt=""><h3>3. Varias personas</h3><p>Si tienen que firmar más personas, cada una recibe un enlace propio. Cuando firman todas, se genera un recibo común.</p></article>
+              <article class="tile"><img src="assets/icons/escudo.svg" alt=""><h3>4. Verifica</h3><p>Cualquiera puede comprobar, con el PDF y su recibo, que el documento no ha cambiado desde que se firmó.</p></article>
             </div>
             <p class="note">El análisis es una ayuda y no sustituye leer el documento. La firma tiene valor como prueba, pero no equivale a una firma ante notario.</p>
 

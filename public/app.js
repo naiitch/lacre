@@ -235,7 +235,7 @@ $("#btn-skip-analysis").addEventListener("click", () => {
   clearInterval(sign.timer);
   $("#analyze-progress").hidden = true;
   $("#analysis").replaceChildren(
-    h("div", { class: "alert" }, icon("vista_info.ico"),
+    h("div", { class: "alert" }, icon("info.svg"),
       h("div", {}, h("h3", {}, "Análisis omitido"), h("p", {}, "Vas a firmar sin ayuda de la IA. Asegúrate de haber leído el documento."))),
   );
   $("#confirm-bar").hidden = false;
@@ -251,7 +251,7 @@ $("#confirm-reviewed").addEventListener("change", (e) => ($("#btn-sign").disable
 function renderAnalysis({ status, data }) {
   const out = $("#analysis");
   if (status === 503) {
-    out.replaceChildren(h("div", { class: "alert" }, icon("vista_info.ico"),
+    out.replaceChildren(h("div", { class: "alert" }, icon("info.svg"),
       h("div", {}, h("h3", {}, "IA no configurada"), h("p", {}, "Puedes firmar igualmente. Para activar el análisis revisa EXTRACTOR en el archivo .env."))));
     return;
   }
@@ -262,7 +262,7 @@ function renderAnalysis({ status, data }) {
       invalid_output: "El modelo no devolvió un análisis válido.",
       api_error: "No se pudo contactar con la IA.",
     };
-    out.replaceChildren(h("div", { class: "alert" }, icon("vista_warning.ico"),
+    out.replaceChildren(h("div", { class: "alert" }, icon("aviso.svg"),
       h("div", {}, h("h3", {}, "Necesita revisión manual"),
         h("p", {}, reasons[data.reason] ?? data.message ?? "Error desconocido."),
         data.detail && h("p", { class: "muted" }, data.detail))));
@@ -275,13 +275,13 @@ function renderAnalysis({ status, data }) {
   const nodes = [];
 
   if (a.suspiciousContent.length) {
-    nodes.push(h("div", { class: "alert danger", role: "alert" }, icon("vista_warning.ico"),
+    nodes.push(h("div", { class: "alert danger", role: "alert" }, icon("aviso.svg"),
       h("div", {}, h("h3", {}, "Posible manipulación: el documento contiene instrucciones dirigidas a una IA"),
         h("p", {}, "La IA no las ha obedecido. Revisa por qué están ahí; pueden estar ocultas (texto blanco o diminuto)."),
         a.suspiciousContent.map((s) => h("blockquote", {}, s)))));
   }
   if (unverified.size) {
-    nodes.push(h("div", { class: "alert" }, icon("vista_info.ico"),
+    nodes.push(h("div", { class: "alert" }, icon("info.svg"),
       h("div", {}, h("h3", {}, `${unverified.size} cita(s) no aparecen en el documento`),
         h("p", {}, "La IA puede haberse equivocado en esos datos. Están marcadas con ⚠."))));
   }
@@ -308,12 +308,12 @@ function renderAnalysis({ status, data }) {
       data.text?.source === "ocr" && h("span", { class: "chip ocr", title: "El PDF es una imagen escaneada: el texto se ha reconocido con OCR en este equipo" },
         "Documento escaneado"))));
   if (data.text?.skippedPages) {
-    nodes.splice(nodes.length - 1, 0, h("div", { class: "alert" }, icon("vista_info.ico"),
+    nodes.splice(nodes.length - 1, 0, h("div", { class: "alert" }, icon("info.svg"),
       h("div", {}, h("h3", {}, `${data.text.skippedPages} página(s) sin analizar`),
         h("p", {}, "El documento es demasiado largo para analizarlo entero. Revisa esas páginas a mano."))));
   }
   if (data.text?.source === "ocr" && (data.text.confidence ?? 100) < 70) {
-    nodes.splice(nodes.length - 1, 0, h("div", { class: "alert" }, icon("vista_warning.ico"),
+    nodes.splice(nodes.length - 1, 0, h("div", { class: "alert" }, icon("aviso.svg"),
       h("div", {}, h("h3", {}, "Escaneado de baja calidad"),
         h("p", {}, "El texto no se ha podido leer con claridad: los datos extraídos pueden tener errores."))));
   }
@@ -331,9 +331,9 @@ function renderAnalysis({ status, data }) {
     ? h("section", { class: "panel" }, h("h3", {}, icon(ico), title), items.map(render))
     : null;
   nodes.push(h("div", { class: "grid" },
-    panel("Partes", "contacts.png", a.parties, (p) => h("div", { class: "item" }, h("div", { class: "item-main" }, p.name), h("div", { class: "item-sub" }, p.role), quote(p.quote))),
-    panel("Importes", "wallet.png", a.amounts, (m) => h("div", { class: "item" }, h("div", { class: "item-main" }, `${m.value} ${m.value.includes(m.currency) ? "" : m.currency}`), h("div", { class: "item-sub" }, m.concept), quote(m.quote))),
-    panel("Fechas", "clock.png", a.dates, (d) => h("div", { class: "item" }, h("div", { class: "item-main" }, d.date), h("div", { class: "item-sub" }, d.meaning), quote(d.quote))),
+    panel("Partes", "persona.svg", a.parties, (p) => h("div", { class: "item" }, h("div", { class: "item-main" }, p.name), h("div", { class: "item-sub" }, p.role), quote(p.quote))),
+    panel("Importes", "importe.svg", a.amounts, (m) => h("div", { class: "item" }, h("div", { class: "item-main" }, `${m.value} ${m.value.includes(m.currency) ? "" : m.currency}`), h("div", { class: "item-sub" }, m.concept), quote(m.quote))),
+    panel("Fechas", "reloj.svg", a.dates, (d) => h("div", { class: "item" }, h("div", { class: "item-main" }, d.date), h("div", { class: "item-sub" }, d.meaning), quote(d.quote))),
   ));
   out.replaceChildren(...nodes);
 }
@@ -394,7 +394,7 @@ function techDetails(rows) {
 
 function renderReceipt(r) {
   $("#receipt").replaceChildren(
-    icon("vista_firewall_status_1.ico", "seal"),
+    icon("escudo-ok.svg", "seal"),
     h("div", {}, h("h3", {}, "Documento firmado"), receiptDetails(r)));
 }
 
@@ -488,7 +488,7 @@ $("#btn-create-envelope").addEventListener("click", async () => {
 
 function linkItem(name, email, url, delivery) {
   return h("li", { class: "link-item" },
-    icon("mail.png"),
+    icon("correo.svg"),
     h("div", { class: "link-text" },
       h("strong", {}, name,
         delivery && h("span", { class: `sent ${delivery.sent ? "ok" : "bad"}` }, delivery.sent ? " ✉ enviado" : ` ✗ no enviado: ${delivery.error}`)),
@@ -508,7 +508,7 @@ async function loadEnvelopes() {
   const mine = loadMyEnvelopes();
   const list = $("#envelope-list");
   if (!mine.length) {
-    list.replaceChildren(h("div", { class: "empty" }, icon("vista_collab.ico"),
+    list.replaceChildren(h("div", { class: "empty" }, icon("firmantes.svg"),
       h("p", {}, "Aún no has creado ningún sobre. En ", h("em", {}, "Firmar"), ", elige un PDF y pulsa «Firmar con varias personas».")));
     return;
   }
@@ -519,7 +519,7 @@ async function loadEnvelopes() {
     const total = data.signers.length;
     return h("article", { class: `env-card ${data.complete ? "complete" : ""}` },
       h("header", { class: "env-head" },
-        icon(data.complete ? "vista_firewall_status_1.ico" : "vista_collab.ico"),
+        icon(data.complete ? "escudo-ok.svg" : "firmantes.svg"),
         h("div", {}, h("strong", {}, data.fileName), h("div", { class: "muted" }, `Creado ${fmtDate(data.createdAt)}`)),
         h("span", { class: `badge ${data.complete ? "" : "pending"}` }, data.complete ? "completo" : `${done} de ${total}`)),
       h("div", { class: "aero-progress small" }, h("span", { style: `--pct:${(done / total) * 100}%` })),
@@ -534,7 +534,7 @@ async function loadEnvelopes() {
       h("div", { class: "actions" },
         h("a", { class: "aero-btn", href: `/envelopes/admin/${encodeURIComponent(e.adminToken)}/pdf`, target: "_blank", rel: "noopener" }, "Ver PDF"),
         !data.complete && h("button", { class: "aero-btn", onclick: (ev) => remind(e, ev.currentTarget) },
-          icon("mail.png"), state.mail ? "Recordar a quien falta" : "Renovar enlaces pendientes"),
+          icon("correo.svg"), state.mail ? "Recordar a quien falta" : "Renovar enlaces pendientes"),
         data.complete && h("button", { class: "aero-btn primary", onclick: () => downloadJson(data.receipt, `${data.fileName.replace(/\.pdf$/i, "")}.recibo-conjunto.json`) }, "Descargar recibo conjunto")));
   }));
   list.replaceChildren(...cards);
@@ -584,19 +584,19 @@ async function openSignerLink(token) {
   const body = $("#signer-body");
   const { ok, data } = await api(`/envelopes/sign/${encodeURIComponent(token)}`, { method: "GET" });
   if (!ok) {
-    body.replaceChildren(h("div", { class: "verdict invalid" }, icon("vista_firewall_status_3.ico", "seal"),
+    body.replaceChildren(h("div", { class: "verdict invalid" }, icon("escudo-error.svg", "seal"),
       h("div", {}, h("h3", {}, "Enlace no válido"), h("p", {}, data.message ?? "Pide a quien te lo envió un enlace nuevo."))));
     return;
   }
   const others = h("ul", { class: "env-signers" }, data.signers.map((s) =>
     h("li", {}, h("span", { class: `dot ${s.signed ? "on" : ""}` }), h("span", {}, s.name), h("span", { class: "muted" }, s.signed ? "ha firmado" : "pendiente"))));
-  const docCard = h("div", { class: "filecard" }, icon("notes.png"),
+  const docCard = h("div", { class: "filecard" }, icon("documento.svg"),
     h("div", { class: "filecard-text" }, h("strong", {}, data.fileName), h("span", {}, fmtBytes(data.size)), h("code", { class: "hash" }, `SHA-256 ${data.documentHash}`)),
     h("a", { class: "aero-btn", href: `/envelopes/sign/${encodeURIComponent(token)}/pdf`, target: "_blank", rel: "noopener" }, "Abrir PDF"));
 
   if (data.me.signedAt) {
     body.replaceChildren(docCard,
-      h("div", { class: "receipt", style: "margin-top:14px" }, icon("vista_firewall_status_1.ico", "seal"),
+      h("div", { class: "receipt", style: "margin-top:14px" }, icon("escudo-ok.svg", "seal"),
         h("div", {}, h("h3", {}, "Ya has firmado"), h("p", {}, `${data.me.name} · ${fmtDateSec(data.me.signedAt)}`))),
       h("h3", { class: "sub-title" }, "Firmantes"), others);
     return;
@@ -604,7 +604,7 @@ async function openSignerLink(token) {
 
   const nameInput = h("input", { type: "text", class: "aero-input", autocomplete: "name", placeholder: data.me.name });
   const consent = h("input", { type: "checkbox" });
-  const btn = h("button", { class: "aero-btn primary", disabled: true }, icon("vista_firewall_1.ico"), "Firmar");
+  const btn = h("button", { class: "aero-btn primary", disabled: true }, icon("escudo.svg"), "Firmar");
   const update = () => (btn.disabled = !(consent.checked && nameInput.value.trim()));
   nameInput.addEventListener("input", update);
   consent.addEventListener("change", update);
@@ -692,28 +692,28 @@ $("#btn-verify").addEventListener("click", async () => {
   if (data.type === "envelope") return renderEnvelopeVerdict(box, data);
   if (data.valid) {
     box.replaceChildren(h("div", { class: "verdict" },
-      icon("vista_firewall_status_1.ico", "seal"),
+      icon("escudo-ok.svg", "seal"),
       h("div", {}, h("h3", {}, "Documento íntegro y firmado"), receiptDetails(ver.receipt, data.timestamp))));
   } else {
     const [title, text] = REASONS[data.reason] ?? ["No se pudo verificar", data.message ?? ""];
     box.replaceChildren(h("div", { class: "verdict invalid" },
-      icon("vista_firewall_status_3.ico", "seal"),
+      icon("escudo-error.svg", "seal"),
       h("div", {}, h("h3", {}, title), h("p", {}, text))));
   }
 });
 
 /* ========================= Auditoría ========================= */
 const EVENT_LABELS = {
-  service_start: ["Inicio del servicio", "vista_pc_1.ico"],
-  sign: ["Firma", "notes.png"],
-  verify: ["Verificación", "vista_firewall_1.ico"],
-  analyze: ["Análisis con IA", "vista_search_globe.ico"],
-  anchor: ["Anclaje", "clock.png"],
-  envelope_create: ["Sobre creado", "mail.png"],
-  envelope_sign: ["Firma en sobre", "vista_collab.ico"],
-  envelope_complete: ["Sobre completo", "vista_firewall_status_1.ico"],
-  envelope_invite: ["Invitación", "mail.png"],
-  envelope_notify: ["Aviso final", "mail.png"],
+  service_start: ["Inicio del servicio", "equipo.svg"],
+  sign: ["Firma", "documento.svg"],
+  verify: ["Verificación", "escudo.svg"],
+  analyze: ["Análisis con IA", "analizar.svg"],
+  anchor: ["Anclaje", "reloj.svg"],
+  envelope_create: ["Sobre creado", "correo.svg"],
+  envelope_sign: ["Firma en sobre", "firmantes.svg"],
+  envelope_complete: ["Sobre completo", "escudo-ok.svg"],
+  envelope_invite: ["Invitación", "correo.svg"],
+  envelope_notify: ["Aviso final", "correo.svg"],
 };
 const CHAIN_FAILURES = {
   linea_ilegible: "una línea está dañada",
@@ -748,7 +748,7 @@ async function loadAudit() {
   const { ok, data } = await api("/audit?limit=100", { method: "GET" });
   if (!ok) return $("#audit-rows").replaceChildren(h("tr", {}, h("td", { colspan: 5 }, data.message ?? "No disponible")));
   $("#audit-rows").replaceChildren(...data.entries.map((e) => {
-    const [label, ico] = EVENT_LABELS[e.event] ?? [e.event, "vista_info.ico"];
+    const [label, ico] = EVENT_LABELS[e.event] ?? [e.event, "info.svg"];
     return h("tr", {},
       h("td", { class: "num" }, e.seq),
       h("td", {}, h("time", { datetime: e.at, title: fmtDateSec(e.at) }, fmtShort(e.at))),
@@ -766,20 +766,20 @@ async function checkAudit() {
   const missing = auto?.proofs?.problems ?? [];
   if (data.valid && missing.length) {
     const firstSeq = Math.min(...missing.map((m) => m.seq ?? Infinity));
-    box.replaceChildren(h("div", { class: "verdict invalid", role: "alert" }, icon("vista_firewall_status_3.ico", "seal"),
+    box.replaceChildren(h("div", { class: "verdict invalid", role: "alert" }, icon("escudo-error.svg", "seal"),
       h("div", {}, h("h3", {}, "Falta el final del registro"),
         h("p", {}, `La cadena que queda es coherente (${data.entries} eventos), pero una prueba guardada fuera demuestra que existía la entrada #${firstSeq} y ya no está o ha cambiado. Alguien ha borrado o reescrito el final.`))));
     return;
   }
   box.replaceChildren(data.valid
-    ? h("div", { class: "verdict" }, icon("vista_firewall_status_1.ico", "seal"),
+    ? h("div", { class: "verdict" }, icon("escudo-ok.svg", "seal"),
         h("div", {}, h("h3", {}, "Cadena íntegra"),
           h("dl", { class: "kv" },
             h("dt", {}, "Eventos"), h("dd", {}, data.entries),
             h("dt", {}, "Anclajes"), h("dd", {}, data.anchors),
             h("dt", {}, "Último anclaje"), h("dd", {}, data.lastAnchorAt ? fmtDateSec(data.lastAnchorAt) : "nunca: ancla para proteger también el final"),
             h("dt", {}, "Cabeza"), h("dd", {}, h("code", { title: data.headHash }, short(data.headHash))))))
-    : h("div", { class: "verdict invalid", role: "alert" }, icon("vista_firewall_status_3.ico", "seal"),
+    : h("div", { class: "verdict invalid", role: "alert" }, icon("escudo-error.svg", "seal"),
         h("div", {}, h("h3", {}, `Cadena rota en la entrada #${data.brokenAt}`),
           h("p", {}, `Motivo: ${CHAIN_FAILURES[data.reason] ?? data.reason}. El registro ha sido manipulado o dañado a partir de ese punto.`))));
 }
@@ -812,7 +812,7 @@ async function loadAutoAnchor() {
         : `✓ ${p?.total ?? 0} pruebas en ${c.proofsDir}, todas presentes`);
 
   box.replaceChildren(h("section", { class: "auto-card", "aria-label": "Anclaje automático" },
-    h("header", {}, icon("clock.png"), h("h3", {}, "Anclaje automático"), h("span", { class: "badge" }, "activo")),
+    h("header", {}, icon("reloj.svg"), h("h3", {}, "Anclaje automático"), h("span", { class: "badge" }, "activo")),
     h("dl", { class: "kv" },
       h("dt", {}, "Cuándo"), h("dd", {}, rules),
       h("dt", {}, "Último"), h("dd", {}, data.lastAnchorAt ? `${ago(data.lastAnchorAt)} · hasta la entrada #${data.lastAnchorSeq}` : "todavía ninguno"),
@@ -852,7 +852,7 @@ $("#audit-proof-file").addEventListener("change", async (e) => {
     distinta: [`✗ La entrada #${proof.seq} ha cambiado desde que se ancló`, "verdict invalid"],
   }[data.status] ?? [data.message ?? "Prueba no válida", "verdict invalid"];
   $("#audit-health").replaceChildren(h("div", { class: msg[1] },
-    icon(msg[1] === "verdict" ? "vista_firewall_status_1.ico" : "vista_firewall_status_3.ico", "seal"),
+    icon(msg[1] === "verdict" ? "escudo-ok.svg" : "escudo-error.svg", "seal"),
     h("div", {}, h("h3", {}, msg[0]), h("p", { class: "muted" }, `Prueba del ${fmtDateSec(proof.timestamp?.genTime ?? "")}`))));
 });
 
@@ -867,11 +867,11 @@ const ENVELOPE_REASONS = {
 function renderEnvelopeVerdict(box, data) {
   if (!data.valid) {
     const [title, text] = ENVELOPE_REASONS[data.reason] ?? ["No se pudo verificar", ""];
-    box.replaceChildren(h("div", { class: "verdict invalid" }, icon("vista_firewall_status_3.ico", "seal"),
+    box.replaceChildren(h("div", { class: "verdict invalid" }, icon("escudo-error.svg", "seal"),
       h("div", {}, h("h3", {}, title), h("p", {}, text), data.signer && h("p", { class: "muted" }, `Firmante afectado: ${data.signer}`))));
     return;
   }
-  box.replaceChildren(h("div", { class: "verdict" }, icon("vista_firewall_status_1.ico", "seal"),
+  box.replaceChildren(h("div", { class: "verdict" }, icon("escudo-ok.svg", "seal"),
     h("div", {},
       h("h3", {}, `Íntegro y firmado por ${data.signers.length} personas`),
       h("ul", { class: "env-signers" }, data.signers.map((s) =>
@@ -889,7 +889,7 @@ async function loadKeys() {
   const { data } = await api("/keys", { method: "GET" });
   $("#keys-list").replaceChildren(...data.keys.map((k) =>
     h("div", { class: "keycard" },
-      icon("wallet.png"),
+      icon("llave.svg"),
       h("div", {}, h("code", {}, k.kid), " ", k.kid === state.activeKid && h("span", { class: "badge" }, "activa"),
         h("div", { class: "item-sub" }, k.alg)),
       h("button", { class: "aero-btn", onclick: async () => { await navigator.clipboard.writeText(k.publicKeyPem); toast("Clave pública copiada"); } }, "Copiar PEM"))));

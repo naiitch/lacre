@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>
+<radialGradient id="g" cx="35%" cy="25%" r="85%"><stop offset="0" stop-color="#e3edf5"/><stop offset=".55" stop-color="#8aa3b8"/><stop offset="1" stop-color="#4b6478"/></radialGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#001a33" flood-opacity=".35"/></filter>
+</defs><g filter="url(#sh)"><circle cx="32" cy="32" r="26" fill="url(#g)" stroke="#2b3d4c" stroke-width="1.6"/>
+<circle cx="32" cy="32" r="20" fill="#fdfdfd" stroke="#4b6478" stroke-width="1"/>
+<path d="M32 15v3M32 46v3M15 32h3M46 32h3" stroke="#2b3d4c" stroke-width="2" stroke-linecap="round"/>
+<path d="M32 32V21M32 32l8 5" stroke="#1d2a33" stroke-width="2.8" stroke-linecap="round"/><circle cx="32" cy="32" r="2.4" fill="#c22a24"/>
+<ellipse cx="32" cy="18" rx="15" ry="6" fill="url(#gloss)" opacity=".7"/></g></svg>
