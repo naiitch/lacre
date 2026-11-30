@@ -101,7 +101,7 @@ code { font-family: Consolas, "Cascadia Mono", monospace; }
   text-shadow: 0 0 8px rgba(255,255,255,.95), 0 0 2px #fff;
 }
 .addressbar {
-  display: flex; align-items: center; gap: 6px; padding: 0 14px 10px;
+  display: flex; align-items: center; gap: 8px; padding: 6px 14px 12px; /* aire arriba: las flechas no tocan la barra de título */
 }
 .nav-orb {
   display: grid; place-items: center; width: 28px; height: 28px; padding: 0 0 2px; border-radius: 50%;
@@ -461,7 +461,7 @@ textarea.aero-input { resize: vertical; min-height: 60px; }
 .empty img { width: 48px; height: 48px; opacity: .8; }
 a.aero-btn { text-decoration: none; }
 
-/* Historial: franja de estado compacta (al estilo del Centro de seguridad de Windows) */
+/* Auditoría: franja de estado compacta (al estilo del Centro de seguridad de Windows) */
 .status-strip {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 20px;
   padding: 14px 18px; border-radius: var(--radius);

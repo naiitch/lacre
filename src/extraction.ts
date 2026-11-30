@@ -47,7 +47,7 @@ export type ExtractionResult =
 export interface Extractor {
   extract(pdf: Buffer): Promise<ExtractionResult>;
   /** Para mostrar en la interfaz qué IA se usa y si los datos salen del equipo. */
-  info?: { provider: "ollama" | "claude"; model: string; local: boolean };
+  info?: { provider: "ollama" | "claude" | "openai"; model: string; local: boolean };
 }
 
 export const SYSTEM = `Eres un analista de documentos legales y comerciales. Extraes datos de un PDF para que una persona los revise ANTES de firmar.

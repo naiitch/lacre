@@ -5,3 +5,7 @@ audit/
 envelopes/
 outbox/
 .cache/
+settings.json
+receipts/
+notifications.json
+templates/user/

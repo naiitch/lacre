@@ -54,7 +54,7 @@ async function api(path, { file, fields = {}, method = "POST" } = {}) {
 
 /* ========================= Navegación ========================= */
 const VIEW_NAMES = {
-  sign: "Firmar", envelopes: "Sobres", verify: "Verificar", audit: "Historial",
+  sign: "Firmar", envelopes: "Sobres", verify: "Verificar", audit: "Auditoría",
   keys: "Claves", about: "Cómo funciona", signer: "Invitación de firma",
 };
 
@@ -723,7 +723,7 @@ const CHAIN_FAILURES = {
   hash_incorrecto: "se ha modificado el contenido de un registro",
   clave_desconocida: "hay un registro que no ha creado Lacre",
   firma_invalida: "hay un registro falsificado",
-  anclaje_invalido: "una certificación no corresponde con el historial",
+  anclaje_invalido: "una certificación no corresponde con el registro",
 };
 
 function eventDetail(e) {
@@ -732,7 +732,7 @@ function eventDetail(e) {
     case "sign": return `${d.fileName}${d.tsa ? " · hora certificada" : ""}`;
     case "verify": return d.result === "valido" ? "Documento íntegro" : "Documento no válido";
     case "analyze": return d.status === "ok" ? "Completada" : "No se pudo completar";
-    case "anchor": return `Historial certificado hasta la operación nº ${d.headSeq}`;
+    case "anchor": return `Registro certificado hasta la operación nº ${d.headSeq}`;
     case "envelope_create": return `${d.fileName} · ${d.signers} firmantes`;
     case "envelope_sign": return d.signer;
     case "envelope_complete": return "Han firmado todas las personas";
@@ -766,20 +766,20 @@ function setAuditStatus(kind, title, text, techRows) {
 }
 
 async function checkAudit() {
-  setAuditStatus("busy", "Comprobando el historial…", "Un momento.");
+  setAuditStatus("busy", "Comprobando el registro…", "Un momento.");
   const [{ data }, { data: auto }] = await Promise.all([api("/audit/verify", { method: "GET" }), api("/audit/auto", { method: "GET" })]);
   // El historial puede parecer coherente y aun así faltarle el final: eso solo lo delatan los justificantes externos.
   const missing = auto?.proofs?.problems ?? [];
   if (data.valid && missing.length) {
     const firstSeq = Math.min(...missing.map((m) => m.seq ?? Infinity));
     return setAuditStatus("bad", "Faltan operaciones recientes",
-      `Un justificante guardado fuera demuestra que existía la operación nº ${firstSeq} y ya no está o ha cambiado: alguien ha borrado o alterado el final del historial.`);
+      `Un justificante guardado fuera demuestra que existía la operación nº ${firstSeq} y ya no está o ha cambiado: alguien ha borrado o alterado el final del registro.`);
   }
   if (!data.valid) {
-    return setAuditStatus("bad", "El historial ha sido alterado",
+    return setAuditStatus("bad", "El registro ha sido alterado",
       `A partir de la operación nº ${data.brokenAt} no es fiable: ${CHAIN_FAILURES[data.reason] ?? data.reason}.`);
   }
-  setAuditStatus("ok", "Historial intacto",
+  setAuditStatus("ok", "Registro intacto",
     `${data.entries} operaciones registradas. Nadie ha modificado ni borrado ninguna.`,
     [["Última huella", data.headHash], ["Certificaciones", String(data.anchors)]]);
 }
@@ -809,7 +809,7 @@ async function loadAutoAnchor() {
     when.length && fact("", `Automática: ${when.join(", ")}`),
     data.pendingEvents > 0 && fact("", `${data.pendingEvents} ${data.pendingEvents === 1 ? "operación pendiente" : "operaciones pendientes"} de certificar`),
     !c.proofsDir
-      ? fact("warn", "Los justificantes no se guardan fuera del equipo", "Configura AUDIT_ANCHOR_DIR para protegerte también de que borren el final del historial")
+      ? fact("warn", "Los justificantes no se guardan fuera del equipo", "Configura AUDIT_ANCHOR_DIR para protegerte también de que borren el final del registro")
       : p?.problems.length
         ? fact("bad", `${p.problems.length} de ${p.total} justificantes no coinciden`)
         : fact("ok", `${p?.total ?? 0} ${p?.total === 1 ? "justificante guardado" : "justificantes guardados"} fuera del equipo`, c.proofsDir),
@@ -823,9 +823,9 @@ $("#btn-audit-anchor").addEventListener("click", async () => {
   const res = await fetch("/audit/anchor", { method: "POST" });
   const data = await res.json().catch(() => ({}));
   btn.disabled = false;
-  if (!res.ok) return toast(data.message ?? "No se pudo certificar el historial");
-  downloadJson(data, `justificante-historial-${data.seq}.json`);
-  toast("Historial certificado. Guarda el justificante fuera de este equipo.");
+  if (!res.ok) return toast(data.message ?? "No se pudo certificar el registro");
+  downloadJson(data, `justificante-auditoria-${data.seq}.json`);
+  toast("Registro certificado. Guarda el justificante fuera de este equipo.");
   loadAudit();
   checkAudit();
   loadAutoAnchor();
@@ -840,9 +840,9 @@ $("#audit-proof-file").addEventListener("change", async (e) => {
   const res = await fetch("/audit/check-proof", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(proof) });
   const data = await res.json();
   const date = proof.timestamp?.genTime ? ` (certificado ${fmtDateSec(proof.timestamp.genTime)})` : "";
-  if (data.status === "presente") setAuditStatus("ok", "El justificante coincide", `El historial sigue conteniendo todo lo certificado${date}.`);
-  else if (data.status === "ausente") setAuditStatus("bad", "Faltan operaciones", `La operación nº ${proof.seq} certificada${date} ya no está en el historial: alguien ha borrado el final.`);
-  else if (data.status === "distinta") setAuditStatus("bad", "El historial ha cambiado", `La operación nº ${proof.seq} es distinta de la certificada${date}.`);
+  if (data.status === "presente") setAuditStatus("ok", "El justificante coincide", `El registro sigue conteniendo todo lo certificado${date}.`);
+  else if (data.status === "ausente") setAuditStatus("bad", "Faltan operaciones", `La operación nº ${proof.seq} certificada${date} ya no está en el registro: alguien ha borrado el final.`);
+  else if (data.status === "distinta") setAuditStatus("bad", "El registro ha cambiado", `La operación nº ${proof.seq} es distinta de la certificada${date}.`);
   else toast(data.message ?? "Ese archivo no es un justificante válido");
 });
 

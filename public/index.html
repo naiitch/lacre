@@ -45,7 +45,7 @@
           <div class="nav-group">
             <span class="nav-title">Sistema</span>
             <button class="nav-item" data-view="audit">
-              <img src="assets/icons/registro.svg" alt=""> Historial
+              <img src="assets/icons/registro.svg" alt=""> Auditoría
             </button>
             <button class="nav-item" data-view="keys">
               <img src="assets/icons/llave.svg" alt=""> Claves
@@ -217,14 +217,14 @@
 
           <!-- ================= AUDITORÍA ================= -->
           <section class="view" data-view="audit" aria-labelledby="audit-h" hidden>
-            <h2 id="audit-h" class="view-title">Historial</h2>
+            <h2 id="audit-h" class="view-title">Auditoría</h2>
             <p class="lead">Todo lo que se hace en Lacre queda registrado aquí, y nadie puede cambiarlo ni borrarlo sin que se note.</p>
 
-            <section class="status-strip" aria-live="polite" aria-label="Estado del historial">
+            <section class="status-strip" aria-live="polite" aria-label="Estado del registro">
               <div class="status-main" id="audit-health"></div>
               <div class="status-actions">
-                <button class="aero-btn" id="btn-audit-verify" title="Revisa el historial completo ahora">Comprobar</button>
-                <button class="aero-btn" id="btn-audit-anchor" title="Una autoridad externa certifica el historial hasta este momento y se descarga un justificante">Certificar ahora</button>
+                <button class="aero-btn" id="btn-audit-verify" title="Revisa el registro completo ahora">Comprobar</button>
+                <button class="aero-btn" id="btn-audit-anchor" title="Una autoridad externa certifica el registro hasta este momento y se descarga un justificante">Certificar ahora</button>
                 <label class="aero-btn" id="btn-audit-proof" title="Comprueba un justificante guardado fuera de este equipo">
                   <input type="file" accept="application/json,.json" id="audit-proof-file" class="visually-hidden">Comprobar justificante
                 </label>

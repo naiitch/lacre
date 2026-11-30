@@ -5,7 +5,14 @@ import { join } from "node:path";
 import type { KeyProvider } from "./keystore.js";
 import { sha256Hex, signDocument, verifyDocument } from "./signing.js";
 import type { Extractor } from "./extraction.js";
-import { analyzeDocument } from "./analysis.js";
+import { analyzeDocument, createExtractorFromSettings } from "./analysis.js";
+import { comparePdfs } from "./compare.js";
+import { extractPdfText } from "./pdf-text.js";
+import { parseDocumentDate, type NotificationStore } from "./notifications.js";
+import type { ReceiptStore } from "./receipts.js";
+import type { SettingsStore } from "./settings.js";
+import { TemplateError, type TemplateStore } from "./templates.js";
+import QRCode from "qrcode";
 import type { Timestamp, TimestampService } from "./timestamp.js";
 import type { AnchorProof, AuditLog } from "./audit.js";
 import type { AutoAnchor } from "./auto-anchor.js";
@@ -26,12 +33,18 @@ interface UploadParts {
 
 /** Lee un multipart con un único archivo y campos de texto, con límites estrictos. */
 async function readUpload(req: FastifyRequest): Promise<UploadParts> {
-  const out: UploadParts = { fields: {} };
+  const { files, fields } = await readUploads(req, 1);
+  return { file: files[0], fields };
+}
+
+/** Igual, pero admite hasta `max` archivos (comparar versiones). */
+async function readUploads(req: FastifyRequest, max: number): Promise<{ files: { data: Buffer; name: string }[]; fields: Record<string, string> }> {
+  const out = { files: [] as { data: Buffer; name: string }[], fields: {} as Record<string, string> };
   for await (const part of req.parts()) {
     if (part.type === "file") {
-      if (out.file) throw httpError(400, "Solo se admite un archivo");
+      if (out.files.length >= max) throw httpError(400, max === 1 ? "Solo se admite un archivo" : `Como máximo ${max} archivos`);
       const data = await part.toBuffer(); // lanza si supera fileSize
-      out.file = { data, name: sanitizeName(part.filename) };
+      out.files.push({ data, name: sanitizeName(part.filename) });
     } else {
       // Si un campo supera fieldSize, busboy lo corta en silencio: mejor fallar claro.
       if (part.valueTruncated) throw httpError(413, `El campo '${part.fieldname}' es demasiado grande`);
@@ -75,6 +88,11 @@ export function buildServer(
     textReader?: DocumentTextReader;
     /** URL pública para los enlaces de los correos. Nunca se toma de la cabecera Host. */
     appUrl?: string;
+    /** Ajustes desde la interfaz (IA, email propio). Si hay `extractor`, este manda (tests). */
+    settings?: SettingsStore;
+    receipts?: ReceiptStore;
+    notifications?: NotificationStore;
+    templates?: TemplateStore;
   } = {},
 ): FastifyInstance {
   const app = Fastify({
@@ -84,18 +102,25 @@ export function buildServer(
   });
 
   app.register(multipart, {
-    limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 5, fieldSize: MAX_FIELD_BYTES },
+    limits: { fileSize: MAX_FILE_BYTES, files: 2, fields: 5, fieldSize: MAX_FIELD_BYTES },
     throwFileSizeLimit: true,
   });
 
   // Interfaz web (public/). Las rutas de la API tienen prioridad.
   app.register(fastifyStatic, { root: join(import.meta.dirname, "..", "public") });
 
+  // El motor de IA se puede cambiar en Ajustes sin reiniciar.
+  let extractor: Extractor | undefined =
+    opts.extractor ?? (opts.settings ? createExtractorFromSettings(opts.settings.get().ai, opts.textReader) : undefined);
+  if (!opts.extractor) opts.settings?.onChange((s) => (extractor = createExtractorFromSettings(s.ai, opts.textReader)));
+  const readText = (pdf: Buffer) => (opts.textReader ? opts.textReader.read(pdf) : extractPdfText(pdf).then((text) => ({ text })));
+
   app.get("/health", async () => ({ ok: true }));
 
   /** Qué IA está configurada y clave activa; la interfaz lo muestra en la barra lateral. */
   app.get("/status", async () => ({
-    ai: opts.extractor?.info ?? (opts.extractor ? { provider: "custom", model: "?", local: true } : null),
+    ai: extractor?.info ?? (extractor ? { provider: "custom", model: "?", local: true } : null),
+    unreadNotifications: opts.notifications?.unread() ?? 0,
     mail: opts.mailer ? opts.mailer.mode : null,
     activeKid: keys.activeKid,
     maxFileBytes: MAX_FILE_BYTES,
@@ -119,21 +144,40 @@ export function buildServer(
       kid: receipt.kid,
       tsa: timestamp?.tsa ?? null,
     });
-    return reply.code(201).send(timestamp ? { ...receipt, timestamp } : receipt);
+    const final = timestamp ? { ...receipt, timestamp } : receipt;
+    opts.receipts?.save(final);
+    return reply.code(201).send(final);
   });
 
   /** Análisis con IA previo a firmar. No firma nada: solo ayuda a revisar. */
   app.post("/analyze", async (req, reply) => {
-    if (!opts.extractor) throw httpError(503, "Extracción con IA no configurada (falta credencial de Anthropic)");
+    const current = extractor;
+    if (!current) throw httpError(503, "El análisis con IA no está configurado: elige un motor en Ajustes");
     const { file } = await readUpload(req);
     if (!file) throw httpError(400, "Falta el archivo (campo 'file')");
     assertPdf(file.data);
-    const result = await analyzeDocument(opts.extractor, file.data, opts.textReader);
+    const result = await analyzeDocument(current, file.data, opts.textReader);
     await opts.audit?.append("analyze", {
       documentHash: sha256Hex(file.data),
       status: result.status === "ok" ? "ok" : result.reason,
-      model: result.status === "ok" ? result.model : (opts.extractor.info?.model ?? null),
+      model: result.status === "ok" ? result.model : (current.info?.model ?? null),
     });
+    // Recordatorios de vencimiento: fechas futuras del documento (plazos, renovaciones…).
+    if (result.status === "ok" && opts.notifications) {
+      const today = new Date().toISOString().slice(0, 10);
+      const hash = sha256Hex(file.data);
+      for (const d of result.analysis.dates) {
+        const due = parseDocumentDate(d.date);
+        if (!due || due < today) continue;
+        opts.notifications.add({
+          type: "reminder",
+          title: d.meaning,
+          body: `«${file.name}»`,
+          dueAt: due,
+          key: `${hash}:${due}:${d.meaning}`,
+        });
+      }
+    }
     // 422 = el análisis no es fiable y requiere revisión manual; el documento puede firmarse igualmente.
     return reply.code(result.status === "ok" ? 200 : 422).send({ ...result, documentHash: sha256Hex(file.data) });
   });
@@ -195,6 +239,18 @@ export function buildServer(
       signers: created.signers.length,
     });
 
+    // Si en el sobre estoy yo (mi email en Ajustes), me llega el aviso para firmar.
+    const me = opts.settings?.get().myEmail.toLowerCase();
+    const mine = me ? created.signers.find((s) => s.email === me) : undefined;
+    if (mine) {
+      opts.notifications?.add({
+        type: "envelope_received",
+        title: "Tienes un documento para firmar",
+        body: `«${file.name}»`,
+        link: `#firmar=${mine.token}`,
+      });
+    }
+
     let deliveries: Delivery[] | undefined;
     if (fields.sendInvites === "true") {
       if (!opts.mailer) throw httpError(503, "Correo no configurado");
@@ -247,6 +303,7 @@ export function buildServer(
       const r = results[i]!;
       const ok = r.status === "fulfilled";
       await opts.audit?.append("envelope_invite", { envelopeId, to: s.email, ok, reminder });
+      if (!ok) opts.notifications?.add({ type: "delivery_failed", title: "No se pudo enviar una invitación", body: `A ${s.email}, para «${fileName}». Copia su enlace en Sobres y envíaselo tú.` });
       out.push(ok ? { email: s.email, sent: true } : { email: s.email, sent: false, error: String((r as PromiseRejectedResult).reason?.message ?? r) });
     }
     return out;
@@ -271,6 +328,17 @@ export function buildServer(
     const a = result.attestation;
     await opts.audit?.append("envelope_sign", { envelopeId: a.envelopeId, signer: a.signer.email, tsa: a.timestamp?.tsa ?? null });
     if (result.complete) await opts.audit?.append("envelope_complete", { envelopeId: a.envelopeId, documentHash: a.documentHash });
+    const fileName = envelopes().signerView(req.params.token).fileName;
+    opts.notifications?.add({ type: "envelope_signed", title: `${a.signer.name} ha firmado`, body: `«${fileName}»` });
+    if (result.completion) {
+      const id = opts.receipts?.save(result.completion.receipt);
+      opts.notifications?.add({
+        type: "envelope_completed",
+        title: "Documento firmado por todos",
+        body: `«${fileName}». El recibo conjunto ya está disponible.`,
+        link: id ? `#verificar=${id}` : undefined,
+      });
+    }
 
     // Documento completo: el recibo conjunto a cada firmante (y a quien creó el sobre).
     // Si el correo falla, la firma ya está hecha: no la deshacemos.
@@ -324,6 +392,111 @@ export function buildServer(
     const p = req.body;
     if (!p || typeof p.seq !== "number" || typeof p.headHash !== "string") throw httpError(400, "Prueba no válida");
     return { status: opts.audit.checkProof(p) };
+  });
+
+  // ---------------- Ajustes ----------------
+  const settings = () => {
+    if (!opts.settings) throw httpError(503, "Ajustes no disponibles");
+    return opts.settings;
+  };
+  app.get("/settings", async () => settings().publicView());
+  app.put("/settings", async (req) => {
+    try {
+      settings().update(req.body);
+    } catch (e) {
+      throw httpError(400, `Ajustes no válidos: ${(e as Error).message.slice(0, 300)}`);
+    }
+    return settings().publicView();
+  });
+  /** Modelos instalados en Ollama, para elegir en Ajustes. */
+  app.get("/settings/ollama-models", async () => {
+    try {
+      const res = await fetch(`${process.env.OLLAMA_URL ?? "http://127.0.0.1:11434"}/api/tags`, { signal: AbortSignal.timeout(3000) });
+      const data = (await res.json()) as { models?: { name: string; size?: number }[] };
+      return { available: true, models: (data.models ?? []).map((m) => ({ name: m.name, size: m.size })) };
+    } catch {
+      return { available: false, models: [] };
+    }
+  });
+
+  // ---------------- Recibos y QR ----------------
+  const receipts = () => {
+    if (!opts.receipts) throw httpError(503, "Recibos no disponibles");
+    return opts.receipts;
+  };
+  type IdParams = { Params: { id: string } };
+  app.get("/receipts", async () => ({ receipts: receipts().list() }));
+  app.get<IdParams>("/receipts/:id", async (req) => {
+    const r = receipts().get(req.params.id);
+    if (!r) throw httpError(404, "Recibo no encontrado");
+    return r;
+  });
+  /** QR que abre la verificación de este recibo. Solo contiene el enlace, no el documento. */
+  app.get<IdParams>("/receipts/:id/qr.svg", async (req, reply) => {
+    if (!receipts().get(req.params.id)) throw httpError(404, "Recibo no encontrado");
+    const svg = await QRCode.toString(`${appUrl}/#verificar=${req.params.id}`, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+    return reply.header("content-type", "image/svg+xml").send(svg);
+  });
+
+  // ---------------- Notificaciones ----------------
+  const notifications = () => {
+    if (!opts.notifications) throw httpError(503, "Notificaciones no disponibles");
+    return opts.notifications;
+  };
+  app.get("/notifications", async () => ({ items: notifications().list(), unread: notifications().unread() }));
+  app.post<{ Body: { ids?: unknown } }>("/notifications/read", async (req) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x): x is string => typeof x === "string") : undefined;
+    notifications().markRead(ids);
+    return { unread: notifications().unread() };
+  });
+  app.delete<IdParams>("/notifications/:id", async (req) => {
+    notifications().remove(req.params.id);
+    return { unread: notifications().unread() };
+  });
+
+  // ---------------- Comparar versiones ----------------
+  app.post("/compare", async (req) => {
+    const { files } = await readUploads(req, 2);
+    if (files.length !== 2) throw httpError(400, "Sube las dos versiones");
+    for (const f of files) assertPdf(f.data);
+    return comparePdfs(files[0]!.data, files[1]!.data, readText);
+  });
+
+  // ---------------- Plantillas ----------------
+  const templates = () => {
+    if (!opts.templates) throw httpError(503, "Plantillas no disponibles");
+    return opts.templates;
+  };
+  const tpl = <T>(fn: () => T): T => {
+    try {
+      return fn();
+    } catch (e) {
+      if (e instanceof TemplateError) throw httpError(e.statusCode, e.message);
+      throw e;
+    }
+  };
+  app.get("/templates", async () => ({ templates: templates().list() }));
+  app.get<IdParams>("/templates/:id", async (req) => tpl(() => templates().get(req.params.id)));
+  app.post("/templates", async (req, reply) => {
+    const { file } = await readUpload(req);
+    if (!file) throw httpError(400, "Falta el archivo de la plantilla");
+    if (!/\.(md|txt)$/i.test(file.name)) throw httpError(415, "La plantilla debe ser un archivo .txt o .md");
+    return reply.code(201).send(tpl(() => templates().add(file.data.toString("utf8"))));
+  });
+  app.delete<IdParams>("/templates/:id", async (req) => {
+    tpl(() => templates().remove(req.params.id));
+    return { ok: true };
+  });
+  app.post<IdParams & { Body: { values?: Record<string, unknown> } }>("/templates/:id/render", async (req, reply) => {
+    const { pdf, title } = await (async () => {
+      try {
+        return await templates().render(req.params.id, req.body?.values ?? {});
+      } catch (e) {
+        if (e instanceof TemplateError) throw httpError(e.statusCode, e.message);
+        throw e;
+      }
+    })();
+    return sendPdf(reply, { data: pdf, fileName: `${title}.pdf` });
   });
 
   /** null = el recibo no trae sello. Avisa si la hora de la TSA y la del servidor difieren mucho. */
