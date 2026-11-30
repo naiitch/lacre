@@ -194,6 +194,11 @@ describe("comparar versiones", () => {
     expect(r.parts.filter((p) => p.change === "removed").map((p) => p.text.trim())).toEqual(["800"]);
   });
 
+  it("no marca como cambio un salto de línea distinto", () => {
+    const r = compareTexts("Renta de 800 euros\nal mes.", "Renta de 1200 euros al\nmes.");
+    expect(r.parts.filter((p) => p.change !== "same").map((p) => p.text)).toEqual(["800", "1200"]);
+  });
+
   it("detecta el mismo texto aunque cambien los espacios", () => {
     expect(compareTexts("Hola   mundo\n\nfin", "Hola mundo\nfin").sameText).toBe(true);
   });

@@ -129,6 +129,40 @@ ICONS = {
 {gloss(32, 18, 16, 7)}''', GOLD),
 }
 
+ICONS.update({
+    # Plantilla: hoja con huecos punteados para rellenar
+    "plantilla": svg(f'''<path d="M14 5h26l12 12v42H14z" fill="url(#g)" stroke="{PAPER[3]}" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M40 5v12h12" fill="#dde6ef" stroke="{PAPER[3]}" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M21 25h10M21 35h6M21 45h12" stroke="#7aa7d6" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M34 25h11M30 35h15M36 45h9" stroke="#e0483a" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="2 3"/>
+{gloss(30, 12, 12, 5)}''', PAPER),
+
+    # Comparar: dos hojas superpuestas con una flecha de ida y vuelta
+    "comparar": svg(f'''<path d="M6 8h22l8 8v34H6z" fill="#f5f8fb" stroke="{PAPER[3]}" stroke-width="1.3" stroke-linejoin="round"/>
+<path d="M12 22h16M12 29h12M12 36h16" stroke="#9fbcd8" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M28 16h22l8 8v34H28z" fill="url(#g)" stroke="{PAPER[3]}" stroke-width="1.3" stroke-linejoin="round"/>
+<path d="M34 30h16M34 37h10M34 44h16" stroke="#7aa7d6" stroke-width="2.2" stroke-linecap="round"/><path d="M44 37h6" stroke="#3fbf4c" stroke-width="2.6" stroke-linecap="round"/>
+{gloss(42, 21, 10, 4)}''', PAPER),
+
+    # QR: marco azul con módulos
+    "qr": svg(f'''<rect x="6" y="6" width="52" height="52" rx="6" fill="url(#g)" stroke="{BLUE[3]}" stroke-width="1.6"/>
+<rect x="12" y="12" width="40" height="40" rx="2" fill="#fff"/>
+<path d="M15 15h11v11H15zM38 15h11v11H38zM15 38h11v11H15z" fill="none" stroke="#123" stroke-width="3"/>
+<path d="M19 19h3v3h-3zM42 19h3v3h-3zM19 42h3v3h-3zM31 15h3v4h-3zM31 23h4v3h-4zM38 31h4v4h-4zM45 31h4v3h-4zM31 31h4v4h-4zM31 40h3v3h-3zM38 40h4v4h-4zM45 45h4v4h-4zM36 46h4v3h-4z" fill="#123"/>
+{gloss(32, 12, 22, 4)}''', BLUE),
+
+    # Notificaciones: campana dorada
+    "campana": svg(f'''<path d="M32 8c-9 0-15 7-15 16v11l-5 8v3h40v-3l-5-8V24c0-9-6-16-15-16z" fill="url(#g)" stroke="{GOLD[3]}" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M26 49a6 6 0 0 0 12 0" fill="url(#g)" stroke="{GOLD[3]}" stroke-width="1.6"/>
+<circle cx="32" cy="7" r="3" fill="url(#g)" stroke="{GOLD[3]}" stroke-width="1.3"/>
+{gloss(28, 18, 8, 6)}''', GOLD),
+
+    # Ajustes: engranaje
+    "ajustes": svg(f'''<path d="M28 4h8l1.5 7 5 2.1 6-3.9 5.7 5.7-3.9 6 2.1 5 7 1.5v8l-7 1.5-2.1 5 3.9 6-5.7 5.7-6-3.9-5 2.1L36 60h-8l-1.5-7-5-2.1-6 3.9-5.7-5.7 3.9-6-2.1-5L4 36v-8l7-1.5 2.1-5-3.9-6 5.7-5.7 6 3.9 5-2.1z" fill="url(#g)" stroke="{SLATE[3]}" stroke-width="1.4" stroke-linejoin="round"/>
+<circle cx="32" cy="32" r="9" fill="#f3f7fa" stroke="{SLATE[3]}" stroke-width="1.6"/>
+{gloss(30, 16, 14, 6)}''', SLATE),
+})
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for name, content in ICONS.items():

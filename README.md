@@ -99,8 +99,13 @@ Un solo servicio Node.js con módulos separados por responsabilidad. Cada depend
 | Claves | `keystore.ts`, `vault-keystore.ts` | Firmar sin exponer la clave privada (disco o Vault) |
 | Sellado de tiempo | `timestamp.ts` | Pedir y verificar sellos RFC 3161 |
 | Sobres | `envelopes.ts`, `mail.ts` | Varios firmantes, enlaces, atestaciones e invitaciones |
-| Análisis | `analysis.ts`, `extraction.ts`, `ollama.ts`, `ocr.ts`, `quotes.ts` | Texto, OCR, extracción con IA y comprobación de citas |
-| Auditoría | `audit.ts`, `auto-anchor.ts` | Historial encadenado y anclajes externos |
+| Análisis | `analysis.ts`, `extraction.ts`, `ollama.ts`, `openai-compat.ts`, `ocr.ts`, `quotes.ts` | Texto, OCR, extracción con IA (local, Claude o compatible con OpenAI) y comprobación de citas |
+| Auditoría | `audit.ts`, `auto-anchor.ts` | Registro encadenado y anclajes externos |
+| Recibos y QR | `receipts.ts` | Copia de cada recibo para volver a descargarlo y verificarlo con un QR |
+| Notificaciones | `notifications.ts` | Avisos de sobres y recordatorios de vencimiento |
+| Comparar | `compare.ts` | Diferencias palabra a palabra entre dos versiones |
+| Plantillas | `templates.ts`, `templates/` | Modelos con huecos que se convierten en PDF |
+| Ajustes | `settings.ts` | Motor de IA y datos del usuario, cambiables sin reiniciar |
 | Interfaz | `public/` | Aplicación web servida por el propio servidor |
 
 ### Decisiones y por qué
@@ -114,7 +119,7 @@ Un solo servicio Node.js con módulos separados por responsabilidad. Cada depend
 | **Se firma la huella exacta del PDF, no el análisis** | La prueba no depende de la IA: el análisis puede equivocarse, la huella no. |
 | **Sello de tiempo sobre la firma (RFC 3161)** | La fecha la certifica un tercero de confianza en lugar del reloj del servidor. Solo se envía un hash: el documento no sale del equipo. |
 | **Claves detrás de una interfaz (`KeyProvider`)** | El resto del sistema pide "firma esto" y nunca ve la clave privada. Por eso pasar de clave en disco a Vault no cambió la lógica de firma. Las claves públicas se archivan para siempre, así ningún recibo antiguo deja de verificarse. |
-| **IA detrás de una interfaz (`Extractor`)** | Ollama y Claude son intercambiables por configuración. Las citas se comprueban fuera del modelo, contra el texto real, porque no se debe confiar en lo que devuelve la IA. |
+| **IA detrás de una interfaz (`Extractor`)** | Ollama, Claude o cualquier API compatible con OpenAI son intercambiables desde Ajustes, sin reiniciar. Las citas se comprueban fuera del modelo, contra el texto real, porque no se debe confiar en lo que devuelve la IA. |
 | **OCR solo si el PDF no tiene texto** | Si existe capa de texto se usa tal cual, para seguir detectando texto oculto, que el OCR no vería. |
 | **Registro de auditoría en archivo, encadenado y firmado** | Cualquier cambio en una entrada rompe la cadena. Una cola garantiza el orden aunque lleguen eventos a la vez. Los anclajes con sello de tiempo, copiados fuera del servidor, cubren el único caso que la cadena no detecta: que se borre el final. |
 | **Almacenamiento en archivos, sin base de datos** | Para el volumen de un despacho o una pyme basta, y simplifica la instalación y las copias de seguridad. Cada almacén está aislado en su módulo, así que pasar a una base de datos o a almacenamiento de objetos no afecta al resto. |
@@ -148,7 +153,7 @@ Abre `.env` y cambia `SIGNING_KEY_PASSPHRASE` por una frase larga (16 caracteres
 ollama pull qwen3.5:4b
 ```
 
-Con 8 GB de RAM, `qwen3.5:4b` funciona (unos 7 minutos por página, sin GPU). Con 32 GB usa un modelo mayor, por ejemplo `gemma3:12b`, y cámbialo en `OLLAMA_MODEL`.
+Con 8 GB de RAM, `qwen3.5:4b` funciona (unos 7 minutos por página, sin GPU). Con 32 GB descarga un modelo mayor, por ejemplo `gemma3:12b`, y elígelo en **Ajustes**.
 
 **4. Arranca**
 
@@ -164,23 +169,35 @@ La primera vez se crea la clave de firma en `keys/`. Haz una copia de seguridad 
 
 | Sección | Qué haces |
 |---|---|
-| **Firmar** | Eliges un PDF, opcionalmente lo analizas con IA, confirmas que lo has leído y descargas el **recibo** (`.json`). Guárdalo junto al PDF. |
+| **Firmar** | Eliges un PDF, opcionalmente lo revisas con IA, confirmas que lo has leído y descargas el **recibo** (`.json`). Guárdalo junto al PDF. |
 | **Firmar con varias personas** | Desde *Firmar*, añades el nombre y el email de cada firmante. Cada uno recibe un enlace propio; cuando han firmado todos, se genera un **recibo conjunto**. |
+| **Plantillas** | Rellenas un modelo (alquiler, préstamo, compraventa, confidencialidad o uno tuyo) y obtienes el PDF, listo para descargar o firmar. |
 | **Sobres** | Ves quién ha firmado y quién falta, envías recordatorios y descargas el recibo conjunto. |
 | **Verificar** | Subes un PDF y su recibo y te dice si el documento está íntegro, quién lo firmó y cuándo. |
-| **Auditoría** | Historial de todo lo que ha pasado, con comprobación de que nadie lo ha alterado. |
+| **Comparar** | Subes dos versiones de un documento y ves qué texto se ha añadido y qué se ha quitado. |
+| **QR** | Código QR de cada documento firmado: al escanearlo se abre la verificación con el recibo ya cargado. |
+| **Notificaciones** | Documentos que te piden firmar, firmas de otras personas y fechas próximas de tus documentos. |
+| **Auditoría** | Registro de todo lo que ha pasado, con buscador, filtros por día, mes y año, y descarga de recibos. |
 | **Claves** | Claves públicas para que otros verifiquen tus firmas. |
+| **Ajustes** | Tamaño de letra, contraste, modo oscuro, motor de IA y tu email. |
+
+**Accesibilidad:** tres tamaños de letra, alto contraste, modo oscuro que sigue al sistema, menú recorrible con las flechas ↑ ↓, Alt + ← / → para volver o avanzar y Ctrl + O para abrir un PDF.
+
+Las **plantillas propias** son archivos `.txt` o `.md`: la primera línea `# Título` y cada hueco escrito así: `{{Nombre del campo}}`. Las incluidas están en `templates/base/` y son modelos orientativos que conviene revisar para cada caso.
 
 ## Configuración opcional
 
 Todo se configura en `.env`. En `.env.example` están todas las opciones comentadas.
 
-### IA de pago (Claude) en lugar de Ollama
+### Revisión con IA en la nube
 
-```
-EXTRACTOR=claude
-ANTHROPIC_API_KEY=sk-ant-...
-```
+Se elige en **Ajustes → Revisión con inteligencia artificial**, sin reiniciar:
+
+- **En este equipo** (por defecto): Ollama, gratis y privado.
+- **Claude (Anthropic)**: modelo y clave de API.
+- **ChatGPT u otro servicio compatible con OpenAI** (Mistral, Groq, OpenRouter…): dirección de la API, modelo y clave.
+
+Con un servicio externo, el contenido del documento se envía a ese proveedor y el coste de cada análisis lo paga quien aporta la clave. Las claves se guardan en `settings.json` (fuera de git) y nunca se muestran enteras en la interfaz.
 
 ### Enviar las invitaciones por correo
 

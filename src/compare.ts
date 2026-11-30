@@ -3,7 +3,7 @@
  * Sirve, por ejemplo, cuando te devuelven un contrato «con pequeños cambios».
  */
 import { createHash } from "node:crypto";
-import { diffWordsWithSpace } from "diff";
+import { diffWords } from "diff";
 
 export interface ComparePart {
   text: string;
@@ -24,7 +24,9 @@ const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 export function compareTexts(before: string, after: string): Omit<CompareResult, "identical"> {
   const norm = (s: string) => s.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
-  const parts: ComparePart[] = diffWordsWithSpace(norm(before), norm(after)).map((p) => ({
+  // diffWords ignora las diferencias de espacios: un salto de línea distinto no es un cambio
+  // de contenido (el PDF reparte las líneas según la longitud del texto).
+  const parts: ComparePart[] = diffWords(norm(before), norm(after)).map((p) => ({
     text: p.value,
     change: p.added ? "added" : p.removed ? "removed" : "same",
   }));

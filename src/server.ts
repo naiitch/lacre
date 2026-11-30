@@ -413,7 +413,9 @@ export function buildServer(
     try {
       const res = await fetch(`${process.env.OLLAMA_URL ?? "http://127.0.0.1:11434"}/api/tags`, { signal: AbortSignal.timeout(3000) });
       const data = (await res.json()) as { models?: { name: string; size?: number }[] };
-      return { available: true, models: (data.models ?? []).map((m) => ({ name: m.name, size: m.size })) };
+      // Fuera los modelos de «embeddings»: no generan texto, no sirven para analizar.
+      const usable = (data.models ?? []).filter((m) => !/embed/i.test(m.name));
+      return { available: true, models: usable.map((m) => ({ name: m.name, size: m.size })) };
     } catch {
       return { available: false, models: [] };
     }

@@ -7,6 +7,18 @@
   <title>Lacre</title>
   <link rel="icon" href="assets/lacre.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="features.css">
+  <script>
+    // Preferencias antes de pintar: evita el destello claro con el modo oscuro.
+    (() => {
+      let p = {};
+      try { p = JSON.parse(localStorage.getItem("lacre.prefs") || "{}"); } catch {}
+      const r = document.documentElement, theme = p.theme || "auto";
+      r.dataset.font = p.font || "normal";
+      r.dataset.contrast = p.contrast || "normal";
+      r.dataset.mode = theme === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : theme;
+    })();
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Saltar al contenido</a>
@@ -32,27 +44,20 @@
         <nav class="navpane" aria-label="Secciones">
           <div class="nav-group">
             <span class="nav-title">Documentos</span>
-            <button class="nav-item is-active" data-view="sign" aria-current="page">
-              <img src="assets/icons/documento.svg" alt=""> Firmar
-            </button>
-            <button class="nav-item" data-view="envelopes">
-              <img src="assets/icons/firmantes.svg" alt=""> Sobres
-            </button>
-            <button class="nav-item" data-view="verify">
-              <img src="assets/icons/escudo.svg" alt=""> Verificar
-            </button>
+            <button class="nav-item is-active" data-view="sign" aria-current="page"><img src="assets/icons/documento.svg" alt=""> Firmar</button>
+            <button class="nav-item" data-view="templates"><img src="assets/icons/plantilla.svg" alt=""> Plantillas</button>
+            <button class="nav-item" data-view="envelopes"><img src="assets/icons/firmantes.svg" alt=""> Sobres</button>
+            <button class="nav-item" data-view="verify"><img src="assets/icons/escudo.svg" alt=""> Verificar</button>
+            <button class="nav-item" data-view="compare"><img src="assets/icons/comparar.svg" alt=""> Comparar</button>
+            <button class="nav-item" data-view="qr"><img src="assets/icons/qr.svg" alt=""> QR</button>
           </div>
           <div class="nav-group">
             <span class="nav-title">Sistema</span>
-            <button class="nav-item" data-view="audit">
-              <img src="assets/icons/registro.svg" alt=""> Auditoría
-            </button>
-            <button class="nav-item" data-view="keys">
-              <img src="assets/icons/llave.svg" alt=""> Claves
-            </button>
-            <button class="nav-item" data-view="about">
-              <img src="assets/icons/info.svg" alt=""> Cómo funciona
-            </button>
+            <button class="nav-item" data-view="notifications"><img src="assets/icons/campana.svg" alt=""> Notificaciones <span class="nav-count" id="nav-unread" hidden></span></button>
+            <button class="nav-item" data-view="audit"><img src="assets/icons/registro.svg" alt=""> Auditoría</button>
+            <button class="nav-item" data-view="keys"><img src="assets/icons/llave.svg" alt=""> Claves</button>
+            <button class="nav-item" data-view="settings"><img src="assets/icons/ajustes.svg" alt=""> Ajustes</button>
+            <button class="nav-item" data-view="about"><img src="assets/icons/info.svg" alt=""> Cómo funciona</button>
           </div>
         </nav>
 
@@ -168,6 +173,7 @@
               <div class="actions">
                 <button class="aero-btn primary" id="btn-download">Descargar recibo</button>
                 <button class="aero-btn" id="btn-copy">Copiar</button>
+                <button class="aero-btn" id="btn-receipt-qr"><img src="assets/icons/qr.svg" alt=""> Código QR</button>
                 <button class="aero-btn" id="btn-verify-now"><img src="assets/icons/escudo.svg" alt=""> Verificar ahora</button>
                 <button class="aero-btn" id="btn-restart">Firmar otro</button>
               </div>
@@ -179,6 +185,7 @@
           <section class="view" data-view="verify" aria-labelledby="verify-h" hidden>
             <h2 id="verify-h" class="view-title">Verificar un documento</h2>
             <p class="lead">Sube el PDF y su recibo. Comprobamos la firma del recibo y que el PDF sea exactamente el firmado.</p>
+            <div class="alert" id="verify-from-qr" hidden><img src="assets/icons/qr.svg" alt=""><div><h3>Recibo cargado desde un código QR</h3><p>Sube ahora el PDF para comprobar que es exactamente el que se firmó.</p></div></div>
 
             <div class="two-drops">
               <label class="dropzone small" id="verify-pdf-drop">
@@ -232,13 +239,154 @@
               <ul class="status-facts" id="audit-auto"></ul>
             </section>
 
+            <div class="filter-bar" role="search" aria-label="Buscar en la auditoría">
+              <label class="field grow"><span>Buscar</span><input class="aero-input" type="search" id="audit-q" placeholder="Documento, persona, tipo de operación…"></label>
+              <label class="field"><span>Año</span><select class="aero-input" id="audit-year"><option value="">Todos</option></select></label>
+              <label class="field"><span>Mes</span><select class="aero-input" id="audit-month"><option value="">Todos</option></select></label>
+              <label class="field"><span>Día</span><select class="aero-input" id="audit-day"><option value="">Todos</option></select></label>
+              <button class="link-btn" id="audit-clear">Quitar filtros</button>
+            </div>
+            <p class="note" id="audit-count" aria-live="polite"></p>
+
             <div class="table-wrap">
               <table class="audit-table">
                 <caption class="visually-hidden">Últimas operaciones</caption>
-                <thead><tr><th scope="col">Nº</th><th scope="col">Cuándo</th><th scope="col">Operación</th><th scope="col">Detalle</th></tr></thead>
+                <thead><tr><th scope="col">Nº</th><th scope="col">Cuándo</th><th scope="col">Operación</th><th scope="col">Detalle</th><th scope="col"><span class="visually-hidden">Recibo</span></th></tr></thead>
                 <tbody id="audit-rows"></tbody>
               </table>
             </div>
+          </section>
+
+          <!-- ================= PLANTILLAS ================= -->
+          <section class="view" data-view="templates" aria-labelledby="templates-h" hidden>
+            <h2 id="templates-h" class="view-title">Plantillas</h2>
+            <p class="lead">Rellena un modelo y obtén el PDF listo para firmar. Son modelos orientativos: revísalos y adáptalos a tu caso.</p>
+            <div class="tpl-layout">
+              <div>
+                <div id="tpl-list" class="tpl-list"></div>
+                <label class="aero-btn upload-btn">
+                  <input type="file" accept=".md,.txt,text/plain,text/markdown" id="tpl-upload" class="visually-hidden">
+                  <img src="assets/icons/plantilla.svg" alt=""> Subir mi plantilla
+                </label>
+                <details class="tech">
+                  <summary>¿Cómo preparo una plantilla?</summary>
+                  <p class="note">Un archivo de texto (.txt o .md). La primera línea, empezando por «# », es el título. Marca cada hueco así: <code>{{Nombre del inquilino}}</code>. Si repites el mismo hueco, se rellena una sola vez.</p>
+                </details>
+              </div>
+              <div id="tpl-form" class="tpl-form" aria-live="polite">
+                <p class="muted">Elige una plantilla para rellenarla.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================= COMPARAR ================= -->
+          <section class="view" data-view="compare" aria-labelledby="compare-h" hidden>
+            <h2 id="compare-h" class="view-title">Comparar versiones</h2>
+            <p class="lead">¿Te han devuelto un documento «con pequeños cambios»? Sube las dos versiones y verás exactamente qué se ha añadido y qué se ha quitado.</p>
+            <div class="two-drops">
+              <label class="dropzone small" id="cmp-a-drop">
+                <input type="file" accept="application/pdf,.pdf" id="cmp-a" class="visually-hidden">
+                <img class="drop-icon" src="assets/icons/documento.svg" alt="">
+                <span class="drop-main" id="cmp-a-label">Versión anterior</span>
+                <span class="drop-sub">PDF</span>
+              </label>
+              <label class="dropzone small" id="cmp-b-drop">
+                <input type="file" accept="application/pdf,.pdf" id="cmp-b" class="visually-hidden">
+                <img class="drop-icon" src="assets/icons/documento.svg" alt="">
+                <span class="drop-main" id="cmp-b-label">Versión nueva</span>
+                <span class="drop-sub">PDF</span>
+              </label>
+            </div>
+            <div class="actions"><button class="aero-btn primary" id="btn-compare" disabled><img src="assets/icons/comparar.svg" alt=""> Comparar</button></div>
+            <div id="compare-result" aria-live="polite"></div>
+          </section>
+
+          <!-- ================= QR ================= -->
+          <section class="view" data-view="qr" aria-labelledby="qr-h" hidden>
+            <h2 id="qr-h" class="view-title">Verificación con código QR</h2>
+            <p class="lead">Cada documento firmado tiene un código QR. Imprímelo o compártelo: quien lo escanee podrá comprobar el documento subiendo el PDF, sin necesitar el recibo.</p>
+            <div class="qr-layout">
+              <label class="field"><span>Documento firmado</span><select class="aero-input" id="qr-select"></select></label>
+              <div id="qr-card" class="qr-card" aria-live="polite"></div>
+            </div>
+          </section>
+
+          <!-- ================= NOTIFICACIONES ================= -->
+          <section class="view" data-view="notifications" aria-labelledby="notif-h" hidden>
+            <div class="view-head">
+              <h2 id="notif-h" class="view-title">Notificaciones</h2>
+              <button class="link-btn" id="notif-read-all">Marcar todas como leídas</button>
+            </div>
+            <p class="lead">Avisos de documentos que tienes que firmar, de lo que firman otras personas y de las fechas importantes de tus documentos.</p>
+            <h3 class="sub-title first">Próximos vencimientos</h3>
+            <ul class="notif-list" id="notif-reminders"></ul>
+            <h3 class="sub-title">Avisos</h3>
+            <ul class="notif-list" id="notif-items"></ul>
+          </section>
+
+          <!-- ================= AJUSTES ================= -->
+          <section class="view" data-view="settings" aria-labelledby="settings-h" hidden>
+            <h2 id="settings-h" class="view-title">Ajustes</h2>
+
+            <section class="settings-card" aria-labelledby="set-a11y-h">
+              <h3 id="set-a11y-h">Lectura y accesibilidad</h3>
+              <fieldset class="seg">
+                <legend>Tamaño de la letra</legend>
+                <label><input type="radio" name="font" value="normal"> Normal</label>
+                <label><input type="radio" name="font" value="lg"> Grande</label>
+                <label><input type="radio" name="font" value="xl"> Muy grande</label>
+              </fieldset>
+              <fieldset class="seg">
+                <legend>Contraste</legend>
+                <label><input type="radio" name="contrast" value="normal"> Normal</label>
+                <label><input type="radio" name="contrast" value="high"> Alto</label>
+              </fieldset>
+              <fieldset class="seg">
+                <legend>Apariencia</legend>
+                <label><input type="radio" name="theme" value="auto"> Como el sistema</label>
+                <label><input type="radio" name="theme" value="light"> Clara</label>
+                <label><input type="radio" name="theme" value="dark"> Oscura</label>
+              </fieldset>
+              <p class="note">Atajos: usa las flechas ↑ ↓ para moverte por el menú, Alt + ← / → para volver o avanzar, y Ctrl + O para abrir un PDF en Firmar.</p>
+            </section>
+
+            <section class="settings-card" aria-labelledby="set-ai-h">
+              <h3 id="set-ai-h">Revisión con inteligencia artificial</h3>
+              <form id="ai-form" class="ai-form">
+                <label class="ai-option"><input type="radio" name="provider" value="ollama">
+                  <span><b>En este equipo</b><small>Gratis y privado: el documento no sale de tu ordenador. Más lento.</small></span></label>
+                <div class="ai-fields" data-for="ollama">
+                  <label class="field"><span>Modelo</span><select class="aero-input" id="ai-ollama-model"></select></label>
+                  <p class="note" id="ai-ollama-note"></p>
+                </div>
+                <label class="ai-option"><input type="radio" name="provider" value="anthropic">
+                  <span><b>Claude (Anthropic)</b><small>Rápido y preciso. Necesita tu clave de API.</small></span></label>
+                <div class="ai-fields" data-for="anthropic">
+                  <label class="field"><span>Modelo</span><input class="aero-input" id="ai-anthropic-model" placeholder="claude-opus-5-5"></label>
+                  <label class="field"><span>Clave de API</span><input class="aero-input" type="password" id="ai-anthropic-key" autocomplete="off" placeholder="sk-ant-…"></label>
+                </div>
+                <label class="ai-option"><input type="radio" name="provider" value="openai">
+                  <span><b>ChatGPT u otro servicio compatible</b><small>OpenAI, Mistral, Groq, OpenRouter… Necesita su dirección y tu clave.</small></span></label>
+                <div class="ai-fields" data-for="openai">
+                  <label class="field"><span>Dirección de la API</span><input class="aero-input" id="ai-openai-url" placeholder="https://api.openai.com/v1"></label>
+                  <label class="field"><span>Modelo</span><input class="aero-input" id="ai-openai-model" placeholder="nombre del modelo"></label>
+                  <label class="field"><span>Clave de API</span><input class="aero-input" type="password" id="ai-openai-key" autocomplete="off" placeholder="sk-…"></label>
+                </div>
+                <div class="alert" id="ai-external-warning" hidden><img src="assets/icons/aviso.svg" alt="">
+                  <div><h3>Los documentos se enviarán a un servicio externo</h3>
+                  <p>Al revisar un documento, su contenido se envía al proveedor elegido. El coste de cada análisis lo cobra ese proveedor a quien aporta la clave. Revisa sus condiciones de privacidad antes de usarlo con documentos sensibles.</p></div></div>
+                <div class="actions"><button class="aero-btn primary" type="submit">Guardar</button></div>
+              </form>
+            </section>
+
+            <section class="settings-card" aria-labelledby="set-me-h">
+              <h3 id="set-me-h">Tus datos</h3>
+              <form id="me-form" class="me-form">
+                <label class="field grow"><span>Tu email</span><input class="aero-input" type="email" id="me-email" autocomplete="email" placeholder="tu@correo.com"></label>
+                <button class="aero-btn" type="submit">Guardar</button>
+              </form>
+              <p class="note">Si alguien crea un sobre en este equipo con tu email como firmante, te aparecerá en Notificaciones.</p>
+            </section>
           </section>
 
           <!-- ================= CLAVES ================= -->
@@ -258,6 +406,24 @@
               <article class="tile"><img src="assets/icons/escudo.svg" alt=""><h3>4. Verifica</h3><p>Cualquiera puede comprobar, con el PDF y su recibo, que el documento no ha cambiado desde que se firmó.</p></article>
             </div>
             <p class="note">El análisis es una ayuda y no sustituye leer el documento. La firma tiene valor como prueba, pero no equivale a una firma ante notario.</p>
+
+            <h3 class="sub-title">Preguntas frecuentes</h3>
+            <div class="faq">
+              <details><summary>¿Qué valor legal tiene una firma con Lacre?</summary>
+                <p>Es una firma electrónica simple: sirve como prueba de qué documento se firmó, cuándo y que no ha cambiado. No equivale a una firma ante notario ni a una firma cualificada. Para escrituras, hipotecas o compraventas de vivienda sigue haciendo falta notario.</p></details>
+              <details><summary>¿Qué hago si al verificar me dice que el documento ha sido modificado?</summary>
+                <p>Que el PDF que tienes no es exactamente el que se firmó: puede haberse editado, o puede ser otra versión. Pide el original a la otra parte, o usa Comparar para ver qué ha cambiado entre las dos versiones.</p></details>
+              <details><summary>¿Tengo que guardar el recibo?</summary>
+                <p>Sí, junto al PDF: con los dos, cualquiera puede comprobar el documento. Si lo pierdes, puedes descargarlo otra vez desde Auditoría o usar su código QR.</p></details>
+              <details><summary>¿Mis documentos salen de mi ordenador?</summary>
+                <p>Con la revisión en este equipo (la opción por defecto), no. Solo si eliges un servicio externo en Ajustes se envía el contenido a ese proveedor. Para certificar la hora se envía una huella del documento, nunca el documento.</p></details>
+              <details><summary>¿Puede equivocarse la revisión con IA?</summary>
+                <p>Sí. Por eso cada dato lleva su cita del documento y Lacre comprueba que la cita existe de verdad. Aun así, lee siempre el documento antes de firmar: la revisión es una ayuda.</p></details>
+              <details><summary>¿Qué pasa si alguien consigue mi enlace de firma?</summary>
+                <p>Podría firmar en tu nombre, porque el enlace es lo que te identifica. No lo reenvíes. Si crees que se ha filtrado, quien creó el sobre puede enviar un recordatorio: genera un enlace nuevo y el anterior deja de funcionar.</p></details>
+              <details><summary>¿Qué es la Auditoría?</summary>
+                <p>Un registro de todo lo que se hace en Lacre que nadie puede cambiar ni borrar sin que se note. Se certifica cada cierto tiempo con una autoridad externa.</p></details>
+            </div>
 
             <details class="tech-panel">
               <summary>Detalles técnicos</summary>
